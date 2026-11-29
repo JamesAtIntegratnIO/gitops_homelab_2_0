@@ -68,13 +68,17 @@ watch = {
   "mcp keepalive failed": r"keepalive failed",
   "mcp circuit breaker": r"rejected the last \d+ calls",
   "turns cut by restart": r"Gateway drain timed out",
-  "gateway starts": r"Gateway (starting|started)|gateway run starting",
+  # One per gateway stop (rollout, Reloader, liveness); v0.23 logs no start line to match.
+  "gateway stops": r"Shutdown context: signal=",
   "compression": r"[Cc]ompress(ed|ion)",
   "content_filter refusals": r"content_filter",
-  "max_turns / budget": r"max_iterations|max_turns|budget",
+  # Turn exit reasons only. A bare "budget" also matched tool_search's
+  # "budget ~4000 tokens" and the boot-time "Agent budget:" line (116 false hits, 2026-11-29).
+  "max_turns / budget hit": r"max_iterations_reached|error_near_max_iterations|budget_exhausted",
   "tool loop guard": r"same_tool_failure|tool_loop|hard.stop",
   "approval denied/timeout": r"did not approve|approval (timed out|denied)",
-  "skill write denied": r"Permission denied: .?/opt/hermes-skills",
+  # The ERROR line only; each denial is logged again as a WARNING by tool_executor.
+  "skill write denied": r"dispatch error: .*Permission denied: .?/opt/hermes-skills",
   "config migration": r"config-migrate",
   "anthropic 429/529/overloaded": r"\b(429|529)\b.*(anthropic|rate|overload)|overloaded_error",
 }

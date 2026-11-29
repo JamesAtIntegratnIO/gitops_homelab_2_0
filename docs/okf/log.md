@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-11-29
+* **Update**: **First weekly Hermes mechanic run: Hermes healthy.** 0 WARNING/ERROR lines since the 2026-11-26 fixes (all 132 in the 7-day window are from 11-24..26), no `platform.hermes` alert fired, 14/14 MCP live probes pass, `_config_version` 54/54. Fixed three `collect.sh` watch patterns that miscounted (bare `budget` matched 116 non-events, gateway starts matched nothing, skill denials counted twice). Upstream v0.23.5 (200 commits, no security fixes, schema still 54) not adopted yet. See [Hermes Agent](addons/hermes.md).
+
 ## 2026-11-27
 * **Fix**: **Alertmanager sweep finished.** `tracearr-db` needed one manual pod delete after #917: an OrderedReady StatefulSet never replaces a pod that is not Ready, so the stuck pod kept the old revision; it then recovered in place, 0 restarts. etcd defragged one member at a time, leader (.103) last: ~930 MB -> 183 MB each, no leader change, `EtcdReclaimableSpaceHigh` cleared (cause was a one-off event storm 11-18..20, not creep). Kargo stages kyverno, podinfo, pve-exporter, umami were Errored only because their PRs merged after the 168h wait; re-promoting the same freight is a safe no-op (every write step is gated on `semverDiff != "None"`, no PR opened) and cleared them. `kargo.akuity.io/reverify` does nothing while the stage has a Running promotion (argo-cd-vcluster waits on #848). Proxmox `beckys-vm` (qemu/109) set to `onboot 0`, kept off by choice.
 
