@@ -21,7 +21,7 @@ spec:
                     operator: Exists
       containers:
         - name: kubectl
-          image: docker.io/alpine/k8s:1.35.10@sha256:fa1cea4a667a98eef1ebd9b899897b5f9fa3e0254936505b4eeb9ee27ec22e91
+          image: docker.io/alpine/k8s:1.35.11@sha256:be3e72d367419349b77ac6bae2cbb3106f475db746a4b2abad80684d429bd9c2
           command: ["/bin/sh"]
           args:
             - "-c"
