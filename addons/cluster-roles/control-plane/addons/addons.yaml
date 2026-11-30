@@ -650,7 +650,7 @@ goldilocks:
   chartName: goldilocks
   project: platform-services
   chartRepository: https://charts.fairwinds.com/stable
-  defaultVersion: 11.3.1
+  defaultVersion: 11.3.2
   selector:
     matchExpressions:
       - key: cluster_role
