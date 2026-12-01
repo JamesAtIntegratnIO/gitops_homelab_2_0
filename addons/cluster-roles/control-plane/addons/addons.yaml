@@ -797,7 +797,7 @@ qdrant:
   namespace: ai
   chartName: qdrant
   chartRepository: "https://qdrant.github.io/qdrant-helm"
-  defaultVersion: 1.20.2
+  defaultVersion: 1.20.3
   project: platform-services
   selector:
     matchExpressions:
