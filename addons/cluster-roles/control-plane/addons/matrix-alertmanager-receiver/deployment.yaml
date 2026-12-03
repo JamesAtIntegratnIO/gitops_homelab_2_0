@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: receiver
-          image: metio/matrix-alertmanager-receiver:2026.11.25@sha256:fc0fec5b6e1f90742550dfb24ab6b83a8d6b824344d5abf50d85eae27bc5eef1
+          image: metio/matrix-alertmanager-receiver:2026.12.3@sha256:1a60b8dbd382e3b4efaa1e973c158582fc1ad626997596925e15c7993544ee8a
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
