@@ -905,7 +905,7 @@ kargo:
   chartName: kargo
   project: platform-services
   chartRepository: oci://ghcr.io/akuity/kargo-charts/kargo
-  defaultVersion: 1.12.7
+  defaultVersion: 1.12.8
   selectorMatchLabels:
     cluster_role: control-plane
   additionalResources:
