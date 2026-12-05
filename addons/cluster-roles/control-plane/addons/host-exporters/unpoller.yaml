@@ -42,7 +42,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: unpoller
-          image: ghcr.io/unpoller/unpoller:v5.10.2@sha256:1bd77eecb10f00c2f57d33a63fc1b3ccca73f3b5f0a9d13d2f9ab467e32bd6fb
+          image: ghcr.io/unpoller/unpoller:v5.11.0@sha256:bd043b4f1092ddb75586bcce5bd995d508db574bb1faa7ecd717da67f82e1327
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
