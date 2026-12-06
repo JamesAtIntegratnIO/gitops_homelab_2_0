@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-06
+* **Update**: **Hermes Agent v0.23.4 -> v0.23.6** (derived image `v0.23.6-stt-cq0.19.2-tc1.13.12`, `sha256:0a832d68...`, in `hermes-agent.yaml` and `hermes-backup.yaml`; `_config_version` 56). Bundled Chromium pinned to 158.0.8127.88: CVE-2026-125350 (CISA KEV) and CVE-2026-134401 (critical); Hermes's browser runs `--no-sandbox` here. Found by the weekly Hermes mechanic run. See [Hermes Agent](addons/hermes.md).
+
 ## 2026-11-29
 * **Update**: **First weekly Hermes mechanic run: Hermes healthy.** 0 WARNING/ERROR lines since the 2026-11-26 fixes (all 132 in the 7-day window are from 11-24..26), no `platform.hermes` alert fired, 14/14 MCP live probes pass, `_config_version` 54/54. Fixed three `collect.sh` watch patterns that miscounted (bare `budget` matched 116 non-events, gateway starts matched nothing, skill denials counted twice). Upstream v0.23.5 (200 commits, no security fixes, schema still 54) not adopted yet. See [Hermes Agent](addons/hermes.md).
 
