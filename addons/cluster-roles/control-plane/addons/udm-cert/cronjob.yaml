@@ -1,0 +1,116 @@
+# Push the Let's Encrypt certificate for guest.integratn.tech /
+# unifi.integratn.tech (certificate.yaml) to the UniFi console, so the hotspot
+# portal (https://guest.integratn.tech:8444) and the console stop showing a
+# self-signed unifi.local certificate.
+#
+# The pod streams tls.crt + tls.key over SSH to root@192.168.0.1 with the
+# udm-cert-push key. On the UDM that key is pinned to a forced command,
+# /data/udm-cert/install-cert.sh (source: udm/install-cert.sh here), which
+# checks the certificate (Let's Encrypt, names guest.integratn.tech, key
+# matches, currently valid), installs it as unifi-core.crt/.key, reloads nginx
+# and rolls back if nginx rejects it. When the UDM already serves this
+# certificate it says "unchanged" and exits 0, so the daily run is a no-op
+# between renewals. Any failure exits non-zero and the Job fails, which
+# KubeJobFailed reports.
+#
+# Run by hand:
+#   kubectl --context admin@the-cluster -n udm-cert create job \
+#     --from=cronjob/udm-cert-push udm-cert-push-manual-$(date +%s)
+# Runbook: docs/okf/platform/udm-cert.md
+#
+# DOCUMENT ORDER IS LOAD-BEARING: Kargo's yaml-update reads only the first
+# document, and it tracks this CronJob's image (addons.targets.alpine-git).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: udm-cert-push
+  namespace: udm-cert
+  labels:
+    app.kubernetes.io/name: udm-cert-push
+    app.kubernetes.io/part-of: platform
+spec:
+  # Daily. cert-manager renews 30 days before expiry, so a renewal reaches the
+  # UDM within a day; unifi-core only falls back to a fresh self-signed
+  # certificate when the installed one is within 7 days of expiry.
+  schedule: "40 4 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: udm-cert-push
+        spec:
+          restartPolicy: Never
+          priorityClassName: platform-batch
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: push
+              image: docker.io/alpine/git:2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
+              # alpine/git for its OpenSSH client (alpine/k8s has none); it
+              # runs a shell here, not git.
+              command: [/bin/sh, -eu, -c]
+              args:
+                - |
+                  # ssh refuses a group-readable key, and a Secret volume file
+                  # is owned by root, so copy it to a private file first.
+                  install -m 600 /keys/id_ed25519 "$HOME/id_ed25519"
+                  cat /cert/tls.crt /cert/tls.key |
+                    ssh -F /dev/null -i "$HOME/id_ed25519" \
+                      -o IdentitiesOnly=yes -o BatchMode=yes \
+                      -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/udm/known_hosts \
+                      -o ConnectTimeout=15 -o ServerAliveInterval=10 \
+                      root@192.168.0.1 install
+              env:
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+              volumeMounts:
+                - name: cert
+                  mountPath: /cert
+                  readOnly: true
+                - name: key
+                  mountPath: /keys
+                  readOnly: true
+                - name: known-hosts
+                  mountPath: /etc/udm
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: cert
+              secret:
+                secretName: udm-cert-tls
+            - name: key
+              secret:
+                secretName: udm-cert-push-key
+                defaultMode: 0440
+            - name: known-hosts
+              configMap:
+                name: udm-known-hosts
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi
