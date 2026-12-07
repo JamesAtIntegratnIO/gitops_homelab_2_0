@@ -156,3 +156,38 @@ reloader:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+
+udm-cert:
+  # Let's Encrypt certificate for the UniFi console and hotspot portal
+  # (guest.integratn.tech, unifi.integratn.tech), pushed daily to the UDM over
+  # SSH by the udm-cert-push CronJob. The namespace and its NetworkPolicy are
+  # in network-policies/udm-cert.yaml; the UDM side (forced-command installer)
+  # is udm-cert/udm/install-cert.sh. Runbook: docs/okf/platform/udm-cert.md.
+  #
+  # Defined here rather than in cluster-roles/control-plane/addons/addons.yaml
+  # for the same size reason as mealie above.
+  enabled: true
+  type: manifest
+  namespace: udm-cert
+  project: platform-services
+  defaultVersion: "main"
+  path: addons/cluster-roles/control-plane/addons/udm-cert
+  selectorMatchLabels:
+    cluster_role: control-plane
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.target.deletionPolicy
+        - .spec.target.template.mergePolicy
+        - .spec.data[]?.remoteRef.conversionStrategy
+        - .spec.data[]?.remoteRef.decodingStrategy
+        - .spec.data[]?.remoteRef.metadataPolicy
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

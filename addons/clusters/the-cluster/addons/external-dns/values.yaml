@@ -40,6 +40,11 @@ provider:
 sources:
   - gateway-httproute
   - service
+  # DNSEndpoint objects: guest.integratn.tech for the UniFi hotspot portal
+  # (addons/cluster-roles/control-plane/addons/udm-cert/dnsendpoint.yaml).
+  # There were none in the cluster when this was added, so it publishes
+  # nothing else.
+  - crd
 
 policy: sync
 registry: txt

@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-07
+* **Update**: **UniFi console certificate (`udm-cert` addon).** cert-manager issues `guest.integratn.tech` + `unifi.integratn.tech` from `letsencrypt-prod`; CronJob `udm-cert-push` streams it daily over SSH to `/data/udm-cert/install-cert.sh` on the UDM (forced command, `from=10.0.4.0/24`), which validates it and replaces `unifi-core.crt/.key` (console 443 and hotspot portal 8444), reloads nginx and rolls back on failure. external-dns gains the `crd` source for a public DNS-only `guest.integratn.tech`. Fixes the hotspot's self-signed `unifi.local` warning. See [UniFi console certificate](platform/udm-cert.md).
+
 ## 2026-12-06
 * **Update**: **Hermes Agent v0.23.4 -> v0.23.6** (derived image `v0.23.6-stt-cq0.19.2-tc1.13.12`, `sha256:0a832d68...`, in `hermes-agent.yaml` and `hermes-backup.yaml`; `_config_version` 56). Bundled Chromium pinned to 158.0.8127.88: CVE-2026-125350 (CISA KEV) and CVE-2026-134401 (critical); Hermes's browser runs `--no-sandbox` here. Found by the weekly Hermes mechanic run. See [Hermes Agent](addons/hermes.md).
 

@@ -1,0 +1,14 @@
+# The UDM's SSH host key, pinned (StrictHostKeyChecking=yes in the CronJob).
+# ED25519 SHA256:jdCkEfEH46OxMa3VIV/9PnuHHF/YLueXABoV+F9nos8, read on the UDM
+# from /etc/ssh/ssh_host_ed25519_key.pub on 2026-12-07 (dated 2024-05-13: it
+# has survived firmware updates so far). If a firmware update or a factory
+# reset changes it, the Job fails with "Host key verification failed"; check
+# the new key on the console itself, then update this line.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: udm-known-hosts
+  namespace: udm-cert
+data:
+  known_hosts: |
+    192.168.0.1 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJqx+OxBJDmbR0A9/CNE+8IJh4irJLzhVQHCP6QAA3Ez
