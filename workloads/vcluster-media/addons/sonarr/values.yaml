@@ -213,7 +213,7 @@ deployment:
     # one-way: going back to a 4.x tag needs the pre-upgrade pg_dump of
     # sonarr-main/sonarr-log restored first. Kargo tracks develop-* tags only
     # (kargo-projects values, target sonarr), so it cannot "update" back to 4.x.
-    tag: develop-5.0.0.3041-ls214
+    tag: develop-5.0.0.3119-ls215
     pullPolicy: IfNotPresent
   ports:
     - name: http
