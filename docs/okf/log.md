@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-13
+* **Fix**: **Descheduler stops rebalancing `mcp-system`.** `LowNodeUtilization` now excludes the namespace (`evictableNamespaces.exclude`, descheduler 0.37.0). Its pods kept going back to talos-pi4-2, which is over the 50% memory target, and were evicted every 30 minutes: 148 grafana-mcp, 113 argocd-mcp-ops and 98 argocd-mcp pods in 7 days, and 210 Hermes MCP keepalive failures. Found by the weekly Hermes mechanic run. See [Hermes Agent](addons/hermes.md).
+
 ## 2026-12-07
 * **Update**: **UniFi console certificate (`udm-cert` addon).** cert-manager issues `guest.integratn.tech` + `unifi.integratn.tech` from `letsencrypt-prod`; CronJob `udm-cert-push` streams it daily over SSH to `/data/udm-cert/install-cert.sh` on the UDM (forced command, `from=10.0.4.0/24`), which validates it and replaces `unifi-core.crt/.key` (console 443 and hotspot portal 8444), reloads nginx and rolls back on failure. external-dns gains the `crd` source for a public DNS-only `guest.integratn.tech`. Fixes the hotspot's self-signed `unifi.local` warning. See [UniFi console certificate](platform/udm-cert.md).
 
