@@ -454,6 +454,14 @@ needs cluster access, so it runs on holocron. A scheduled Claude task runs
 it weekly; `platform.hermes` alerts are the other trigger. Cluster problems
 stay Hermes's job: the mechanic fixes Hermes, not the cluster.
 
+Since 2026-12-13 the descheduler's `LowNodeUtilization` pass skips
+`mcp-system`. Hermes keeps an MCP session open to each tool server, so an
+eviction shows up as a keepalive failure and a reconnect. Before the change,
+argocd-mcp, argocd-mcp-ops and grafana-mcp landed back on the over-target Pi 4
+talos-pi4-2 after each eviction and were evicted again every 30 minutes. In the
+week to 2026-12-13 that meant 98 to 148 pods per server and 210 keepalive
+failures. Taint, affinity and restart evictions still apply there.
+
 # Tuning
 
 Applied 2026-11-07 from the third-party optimization guide, which targets
