@@ -123,6 +123,21 @@ global:
           name: authentik-mealie-oidc
           key: client-secret
           optional: true
+    # Specmarshal's OIDC client for blueprint configuration
+    # (authentik-blueprints-specmarshal). `optional: true` for Mealie's reason:
+    # a missing 1Password item leaves that blueprint unapplied and nothing else.
+    - name: SPECMARSHAL_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: authentik-specmarshal-oidc
+          key: client-id
+          optional: true
+    - name: SPECMARSHAL_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: authentik-specmarshal-oidc
+          key: client-secret
+          optional: true
     # Google OAuth credentials for social login source
     - name: GOOGLE_CLIENT_ID
       valueFrom:
@@ -172,6 +187,8 @@ blueprints:
     - authentik-blueprints-brand
     # Mealie's OAuth2 provider, application and groups
     - authentik-blueprints-mealie
+    # Specmarshal's OIDC sign-in provider and application
+    - authentik-blueprints-specmarshal
   secrets: []
 
 # Server (API/Frontend) configuration
