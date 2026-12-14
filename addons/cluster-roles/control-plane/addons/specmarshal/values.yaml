@@ -36,20 +36,32 @@ license:
 githubApp:
   secret: specmarshal-github-app
 
-# Sign-in with GitHub, through that App's OAuth client (externalsecret.yaml).
-# With it ready, a person with no session is sent to GitHub and returned to
-# the page they asked for; what they may do on a project is their permission
-# on its repository, and the service itself, its settings and the projects it
-# holds, belongs to the operators. The capability in the pod's printed address
-# then counts only from inside the pod.
+# Sign-in with OIDC, at authentik (IntegratnIO/specmarshal-pro#441, chart
+# 0.2.0-rc.45 and later). A person with no session is sent to authentik's
+# provider `specmarshal-oidc-provider` (authentik-blueprints-specmarshal.yaml)
+# and returned to the page they asked for. The orchestrator reads authentik's
+# discovery document, key set and token endpoint at the issuer below, through
+# the gateway (allow-authentik-egress in network-policies/specmarshal.yaml).
+# The GitHub App above is still what the service acts as on repositories; only
+# signing people in moved.
 signIn:
-  # The address people open. The App's callback URL is this plus
+  provider: oidc
+  # The address people open. The provider's redirect URI is this plus
   # /sign-in/callback.
   webUrl: https://specmarshal.cluster.integratn.tech
-  # The GitHub logins of the people who run the service.
-  operators: [JamesAtIntegratnIO]
+  # Who runs the service: everyone in these authentik groups, as they arrive in
+  # the ID token's `groups` claim. The same two groups the authentik
+  # application admits.
+  admins:
+    - "group:authentik Admins"
+    - group:homelab
+  oidc:
+    # Per-provider issuer: authentik's application slug, trailing slash
+    # included. The discovery document's `issuer` must equal it exactly.
+    issuer: https://auth.cluster.integratn.tech/application/o/specmarshal-sign-in/
   clientSecret:
-    name: specmarshal-sign-in
+    # client-id and client-secret, from externalsecret.yaml.
+    name: specmarshal-oidc
 
 # The chart's Ingress stays off: httproute.yaml beside this file is the route,
 # behind authentik. webCapability stays at the core's default too: nothing in

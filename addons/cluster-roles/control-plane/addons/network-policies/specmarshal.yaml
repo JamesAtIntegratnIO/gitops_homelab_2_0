@@ -101,6 +101,40 @@ spec:
         - protocol: TCP
           port: 5432
 ---
+# Sign-in with authentik: the orchestrator reads the OIDC discovery document
+# and key set and exchanges the code at auth.cluster.integratn.tech
+# (signIn.oidc.issuer in specmarshal/values.yaml). In a pod that name is
+# rewritten to the gateway's Service (coredns-host-config), and the https rule
+# above excepts it (RFC1918). Same two rules as Mealie's allow-authentik-egress
+# (mealie.yaml) and allow-argocd-server-oidc (argocd.yaml), which explains why
+# both are there: Cilium sees the gateway's LB VIP (10.0.4.205) as a CIDR
+# identity, not as the gateway endpoint. The orchestrator only; an iteration
+# has no business with authentik.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-authentik-egress
+  namespace: specmarshal
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: specmarshal
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: nginx-gateway
+            app.kubernetes.io/name: nginx-gateway-nginx
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toCIDR:
+        - 10.0.4.205/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
 # The surface, from the gateway's data plane only. The other half is the
 # specmarshal entry in allow-nginx-dataplane (nginx-gateway.yaml); without it
 # the page hangs with zero bytes rather than erroring.
@@ -124,13 +158,41 @@ spec:
         - protocol: TCP
           port: 4200
 ---
+# The step listener: since chart 0.2.0-rc.37 each step of a run is a Job that
+# does its own work and calls the orchestrator back on 4201 (the chart's
+# `steps` Service port), rather than the orchestrator exec'ing into it. The
+# egress half is the launcher's own `specmarshal-iteration-egress`
+# NetworkPolicy, which it writes into this namespace and which opens exactly
+# the orchestrator's pods on that port; this is the ingress half, which the
+# default-deny would otherwise refuse.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-steps-ingress
+  namespace: specmarshal
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: specmarshal
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: specmarshal-iteration
+      ports:
+        - protocol: TCP
+          port: 4201
+---
 # ── the iterations ───────────────────────────────────────────────────────
 # The internet and nothing else: the package registries a project's
 # `make verify` installs from (npm, the Go proxy, PyPI). Port 80 as well as 443
 # because some package mirrors still redirect through it. Every private range
 # is excepted, so an agent cannot reach the cluster's services, the NAS, the
-# database, or anything else on the lab network -- including the orchestrator,
-# which has nothing to say to it.
+# database, or anything else on the lab network. The one exception, the
+# orchestrator's step listener on 4201, is the launcher's own policy (see
+# allow-steps-ingress above).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

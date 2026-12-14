@@ -1134,7 +1134,13 @@ specmarshal:
   # decoder overflow (CVE-2026-111497, IntegratnIO/specmarshal-pro#300, #303).
   # The pod now runs as 1000:1000 on a read-only root. The home needs no chown
   # for that: its export maps every uid to 99:100 (specmarshal/README.md).
-  defaultVersion: 0.2.0-rc.12
+  # 0.2.0-rc.52 -- people sign in with OIDC (IntegratnIO/specmarshal-pro#441,
+  # first in rc.45), here at authentik (`signIn` in values.yaml). The chart
+  # also gained trustedCAs, scratch and iterations.ephemeralStorageLimit, all
+  # left at their defaults, and the image moved to
+  # registry.integratn.io/integratn/specmarshal, which the same pull secret
+  # covers.
+  defaultVersion: 0.2.0-rc.52
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/specmarshal
