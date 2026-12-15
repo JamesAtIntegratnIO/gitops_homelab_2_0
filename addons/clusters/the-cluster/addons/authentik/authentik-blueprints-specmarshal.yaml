@@ -65,6 +65,14 @@ data:
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
           client_type: confidential
+          # authentik 2026.8 refuses every grant a provider does not list, and
+          # one made by a blueprint starts with none ("Invalid grant_type for
+          # provider", returned to Specmarshal as invalid_request). Specmarshal
+          # uses the authorization code flow with PKCE; refresh_token for the
+          # refresh token it is given.
+          grant_types:
+            - authorization_code
+            - refresh_token
           client_id: !Context client_id
           client_secret: !Context client_secret
           # signIn.webUrl plus /sign-in/callback, exactly.
