@@ -166,7 +166,7 @@ deployment:
         - SETGID
   image:
     repository: ghcr.io/linuxserver/sabnzbd
-    tag: 5.2.0-ls287
+    tag: 5.2.0-ls288
     pullPolicy: IfNotPresent
   ports:
     - name: http
