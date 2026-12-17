@@ -33,7 +33,7 @@ spec:
         runAsGroup: 65532
       containers:
         - name: github-mcp
-          image: ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6
+          image: ghcr.io/github/github-mcp-server:v2.4.0@sha256:df7d687f32f77cc00a140667aadc1d6246d2af5d643a529c0abde30d979718d3
           args:
             - "http"
           ports:
