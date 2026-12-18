@@ -224,7 +224,7 @@ cronJob:
       restartPolicy: Never
       image:
         repository: ghcr.io/raydak-labs/configarr
-        tag: 1.42.0
+        tag: 1.43.0
         imagePullPolicy: IfNotPresent
       env:
         TZ:
