@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-20
+* **Update**: **Hermes Agent image build moves to v1.0.8** (`docker.io/nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb...`, derived tag `v1.0.8-stt-cq0.19.2-tc1.13.12`). Closes GHSA-jhq9-2fj9-wjvq / CVE-2026-153026 (High, fixed in v1.0.1): argument injection in the dashboard's `/api/git/review/*` routes via a cross-site GET from a signed-in session; Hermes's dashboard is served at hermes-admin. Not live until the follow-up PR pins the new digest (with `_config_version` 60 and `delegation.max_iterations: 250`, since v1.0 drops the subagent step cap by default). Found by the weekly Hermes mechanic run, which also confirmed #995 ended the mcp-system eviction loop (0 keepalive failures 12-15..12-20). See [Hermes Agent](addons/hermes.md).
+
 ## 2026-12-13
 * **Fix**: **Descheduler stops rebalancing `mcp-system`.** `LowNodeUtilization` now excludes the namespace (`evictableNamespaces.exclude`, descheduler 0.37.0). Its pods kept going back to talos-pi4-2, which is over the 50% memory target, and were evicted every 30 minutes: 148 grafana-mcp, 113 argocd-mcp-ops and 98 argocd-mcp pods in 7 days, and 210 Hermes MCP keepalive failures. Found by the weekly Hermes mechanic run. See [Hermes Agent](addons/hermes.md).
 
