@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-23
+* **Update**: **Hermes Agent v0.23.6 -> v1.0.8** (derived image `v1.0.8-stt-cq0.19.2-tc1.13.12`, `sha256:7fe96db8...`, in `hermes-agent.yaml` and `hermes-backup.yaml`; `_config_version` 60). Closes GHSA-jhq9-2fj9-wjvq / CVE-2026-153026 (High) in the dashboard's git review routes. `delegation.max_iterations: 250` keeps the subagent step cap, which v1.0 removes by default; it needs the version stamp, because the 56 -> 57 migration deletes a value of exactly 250. See [Hermes Agent](addons/hermes.md).
+
 ## 2026-12-20
 * **Update**: **Hermes Agent image build moves to v1.0.8** (`docker.io/nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb...`, derived tag `v1.0.8-stt-cq0.19.2-tc1.13.12`). Closes GHSA-jhq9-2fj9-wjvq / CVE-2026-153026 (High, fixed in v1.0.1): argument injection in the dashboard's `/api/git/review/*` routes via a cross-site GET from a signed-in session; Hermes's dashboard is served at hermes-admin. Not live until the follow-up PR pins the new digest (with `_config_version` 60 and `delegation.max_iterations: 250`, since v1.0 drops the subagent step cap by default). Found by the weekly Hermes mechanic run, which also confirmed #995 ended the mcp-system eviction loop (0 keepalive failures 12-15..12-20). See [Hermes Agent](addons/hermes.md).
 
