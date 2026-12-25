@@ -347,7 +347,7 @@ cert-manager-vcluster:
   chartName: cert-manager
   project: platform-services
   chartRepository: https://charts.jetstack.io
-  defaultVersion: v1.21.3
+  defaultVersion: v1.22.0
   annotationsApp:
     argocd.argoproj.io/sync-wave: "-1"
   selector:
