@@ -8,6 +8,7 @@
 #               central API: community blocklist, signals)
 #   ban-sync -> LAPI :8080, the internet :443 (api.cloudflare.com)
 #   monitoring -> agent, lapi :6060 (metrics)
+#   registration hooks -> kube-apiserver (allow-register-jobs-kube-api)
 #
 # "The internet" is 0.0.0.0/0 minus every private range, so none of these
 # rules is a way into the LAN or the cluster.
@@ -177,3 +178,31 @@ spec:
       ports:
         - protocol: TCP
           port: 6060
+---
+# The chart's two Helm hooks (ArgoCD PreSync): capi-register-job and
+# lapi-cscli-register-job. Each checks for, then creates, a Secret with
+# kubectl (crowdsec-capi-credentials, and the LAPI cscli credentials), so they
+# need the API server; capi-register-job also calls CrowdSec's central API
+# (allow-internet-https-egress). Without this the first `kubectl get secret`
+# hangs, the hook never finishes, and ArgoCD never gets past PreSync: on
+# 2026-12-27 nothing but the hook pod existed in the namespace. The API server
+# is a Cilium entity (host-network, on the node IPs), which a plain
+# NetworkPolicy ipBlock cannot name reliably -- the same rule the `ai` and
+# `argocd` namespaces use.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-register-jobs-kube-api
+  namespace: crowdsec
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: k8s-app
+        operator: In
+        values: [crowdsec]
+      - key: type
+        operator: In
+        values: [capi-register-job, lapi-cscli-register-job]
+  egress:
+    - toEntities:
+        - kube-apiserver
