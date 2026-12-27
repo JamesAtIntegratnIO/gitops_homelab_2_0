@@ -188,3 +188,10 @@ spec:
         if ($uri ~ "^/application/o/[^/]+/jwks/$") { set $edge_geo_ok 1; }
         if ($edge_geo_ok = 0) { return 403; }
         if ($uri ~ "^/(if/admin|api/v3/admin)(/|$)") { return 404; }
+        # authentik's reply to /application/o/authorize/ (session cookies plus
+        # a long redirect) is larger than nginx's default 4k/8k header buffer:
+        # "upstream sent too big header" and a Cloudflare 502 on every
+        # Cloudflare Access sign-in (2026-12-27).
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_busy_buffers_size 32k;
