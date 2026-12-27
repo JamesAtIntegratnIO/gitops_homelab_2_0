@@ -1,6 +1,9 @@
 # Update Log
 
 ## 2026-12-27
+* **Fix**: **Hermes mechanic `collect.sh`.** Upstream releases now list stable only (`--exclude-pre-releases`): nightly v1.1.1 canaries had pushed every stable release out of the 5-line list, hiding v1.1.0/v1.1.1. `mcp keepalive failed` counts each event once (the follow-on "marked suspect" line matched too), a new `mcp servers parked` counter, and `gateway_state.json` shows one more level so `last_request_at` and `metrics_today` are visible. Found by the weekly mechanic run: Hermes v1.0.8 healthy, 0 errors, no traffic since 2026-11-25.
+
+## 2026-12-27
 * **Update**: **License desk (`license-desk` addon).** Specmarshal's companies, licenses and contracts over Keygen, at `licenses.cluster.integratn.tech`. authentik signs people in (`authentik Admins` only) and the desk takes the username from the forward-auth header, so its NetworkPolicy, which the chart ships, admits nginx-gateway alone. Egress is DNS and public 443 for `api.keygen.sh`. Private chart and image on ghcr.io, pulled with the `GHCR_TOKEN` field of the 1Password item `license-desk`: the first ghcr credential in the cluster, scoped in ArgoCD to that chart's path. SQLite on local-nvme, copied nightly to datacron and watched by the Hermes backup alerts.
 
 ## 2026-12-23
