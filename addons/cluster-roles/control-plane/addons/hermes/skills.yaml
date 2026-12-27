@@ -520,18 +520,14 @@ data:
          file, `title`) for any manifest or upstream page you relied on.
          Each footnote `[^id]` in the body must match one.
        - Keep the YAML valid: quote a value with a colon in it.
-    4. **Log line.** `docs/okf/log.md`, newest first, under today's
-       `## YYYY-MM-DD` heading (add the heading at the top if it is not
-       there). One bullet:
-       `* **<Kind>**: **<one-sentence summary.>** <detail: what changed,
-       why, evidence.> See [<Concept title>](<path from docs/okf>).`
-       Kinds in use: Update, Fix, Issue, Issue → Fix, Creation, Correction,
-       Decision, Incident.
-    5. **Commit it with the fix**: the same `push_files` call as the
+    4. **Commit it with the fix**: the same `push_files` call as the
        manifest change, so the PR is one commit.
 
     ## Rules
 
+    - No changelog. There is no `docs/okf/log.md` (dropped 2026-12-27,
+      every PR collided on it); git history is the record. Never create it
+      or any other file that every PR appends to.
     - Facts only, each one something you read or measured. Name the tool
       and query behind a number. Say "not verified" when it is not.
     - No secret values, tokens, passwords or personal data. 1Password item

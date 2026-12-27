@@ -23,8 +23,8 @@ What is under the hood: [docs/okf/addons/hermes.md](../../../docs/okf/addons/her
   `kubectl` it yourself.
 - **Everything by PR.** Config (`hermes-config` ConfigMap, SOUL.md), skills
   (`skills.yaml` + mount), image (`images/hermes-agent`), alerts. Use
-  `ship-change`; never push to `main`. The OKF concept and `log.md` change in
-  the same PR (`okf-update` rules).
+  `ship-change`; never push to `main`. The OKF concept changes in the same
+  PR (`okf-update` rules).
 - **Read-only on the live pod.** `collect.sh` only reads. No `hermes config
   set` (it is overwritten at the next start anyway), no edits in `/opt/data`,
   no `hermes pause` unless James asks.
