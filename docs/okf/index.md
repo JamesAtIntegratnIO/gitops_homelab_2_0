@@ -20,7 +20,9 @@ Start with [Getting started](getting-started.md); consult
 * [Secret management](platform/secret-management.md) - the 1Password → ExternalSecrets design and its enforcement layers.
 * [Networking](platform/networking.md) - Cilium, MetalLB, Gateway API, DNS, TLS, and the full address plan.
 * [Storage](platform/storage.md) - NFS-backed storage classes, who uses them, accepted limits.
-* [Security posture](platform/security-posture.md) - enforced policies, scanning, SSO, resource governance.
+* [Security posture](platform/security-posture.md) - enforced policies, scanning, resource governance.
+* [Identity and sign-in](platform/identity.md) - authentik SSO: invite-only, forced MFA, default-deny app bindings, LAN-only admin.
+* [Public access through Cloudflare](platform/public-access.md) - what the tunnel publishes and the edge protection in front of it.
 * [Resilience](platform/resilience.md) - how the cluster heals itself: the seven layers, the one rule, and what is still outside git's reach.
 * [UniFi console certificate](platform/udm-cert.md) - Let's Encrypt certificate for the UDM console and hotspot portal (guest.integratn.tech), pushed daily over a forced-command SSH key; run by hand, firmware-update recovery.
 * [Backups](platform/backups.md) - the recovery layer: nightly etcd snapshots of both clusters to the Unraid share, the alerts on them, and the restore paths.

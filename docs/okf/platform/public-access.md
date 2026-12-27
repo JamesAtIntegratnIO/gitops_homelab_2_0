@@ -1,0 +1,63 @@
+---
+type: Security Posture
+title: Public access through Cloudflare
+description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
+tags: [security, cloudflare, tunnel, authentik, crowdsec]
+status: stable
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T21:00:00Z }
+stale_after: 2027-02-20
+sources:
+  - id: cloudflared-addon
+    resource: ../../../addons/cluster-roles/control-plane/addons/cloudflared/
+    title: cloudflared addon (tunnel connectors, README)
+---
+
+Split out of [security posture](/platform/security-posture.md) on 2026-12-27.
+Everything here sits on top of the sign-in rules in
+[identity](/platform/identity.md). Tunnel and DNS records live in
+IntegratnIO/infrastructure `sites`; change both repos together.
+
+One section per published thing, so PRs for different apps touch different
+sections.
+
+# Public name `auth.integratn.tech`
+
+Since 2026-11-25. The Cloudflare tunnel first went straight to the
+`authentik-server` Service; since #927 it goes through nginx-gateway's
+`tunnel` listener (see edge protection below). `/if/admin` and
+`/api/v3/admin` answer 404 at the edge. Through it only
+Google sign-in of non-admins and invitation sign-up work (password and
+superusers are refused on Cloudflare traffic). On the LAN the name stays
+`auth.cluster.integratn.tech`. Tunnel and DNS: IntegratnIO/infrastructure
+`sites`.
+
+# Sonarr and Radarr away from home
+
+This repo's side merged 2026-12-27 (#926). Live only once
+IntegratnIO/infrastructure `sites` is applied (not checked here).
+`sonarr.integratn.tech` / `radarr.integratn.tech` through the tunnel, straight to the apps' synced Services (never the vcluster gateway,
+whose LAN rule leaves `/api` open to key holders). Cloudflare Access (free
+plan) in front, signing in with authentik as OIDC (client `cloudflare-access`,
+blueprint `authentik-blueprints-cloudflare-access`), `media-management` only,
+checked by authentik's binding AND the Access policy's `groups` claim;
+cloudflared re-checks the Access token. Paths that return the apps' API keys,
+backups, logs, restart/shutdown and other systems' credentials answer 404 at
+the edge. Bazarr and SABnzbd stay LAN-only (Bazarr's UI loads its full
+settings, keys and provider passwords included).
+
+# Edge protection for auth.integratn.tech
+
+This repo's side merged 2026-12-27 (#927), with
+IntegratnIO/infrastructure#13 for the Cloudflare side (its state not checked
+here). Free Cloudflare plan only. The tunnel now
+goes through nginx-gateway (listener `tunnel`, plain HTTP in-cluster), not
+straight to authentik. Layers: (1) Cloudflare WAF custom rules: non-US
+countries blocked, and anything in the account IP list `crowdsec_bans`
+blocked; (2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
+trusts only 10.244.0.0/16) makes `$remote_addr` the real client, and the
+route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
+`Cf-Ipcountry` other than US, and 404s the admin paths; (3) CrowdSec
+(addon `crowdsec`) reads the gateway access log from Loki and bans; its
+`ban-sync` Deployment mirrors local bans into the Cloudflare list (the
+Worker bouncer needs a paid Workers plan in practice). LAPI state is an
+emptyDir. Allowed countries: US only (James); change both repos together.

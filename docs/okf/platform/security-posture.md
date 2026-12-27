@@ -1,10 +1,10 @@
 ---
 type: Security Posture
 title: Security posture
-description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, Authentik SSO, VPA governance.
+description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, VPA governance; identity and public access have their own pages.
 tags: [security, kyverno, cilium, network-policy, trivy, authentik]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-27T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T21:00:00Z }
 stale_after: 2027-02-20
 sources:
   - id: live-kyverno-1126
@@ -85,83 +85,11 @@ VulnerabilityReports cluster-wide with every health signal green — one report
 by `trivy.ignoreUnfixed: true`; the missing coverage alert is still open. Since 2026-10-18 scans run in ClientServer mode against the chart's built-in Trivy server (DB on an NFS PVC), with failed scans retried hourly. See
 [known issues](/cluster/known-issues.md).
 
-**Identity**: Authentik 2026.2.3 (`auth.cluster.integratn.tech`; the 2026.8.0
-jump was reverted on 2026-08-22, see the comment in `addons.yaml`) provides
-OIDC for ArgoCD, Grafana, Open WebUI and Kargo, and proxy auth for the
-landing page, Bosun, Specmarshal, Umami and Qdrant (client secrets via
-1Password; Google OAuth federated). It wears the IntegratnIO brand (logo,
-favicon, CSS, a background per flow) from the generated blueprint and assets
-in `hack/authentik-theme/`. Prometheus/Alertmanager/Loki endpoints have **no
-auth** (flagged as future work in the docs).
-
-Access model (since 2026-11-25, blueprints `03`, `11`, `12`, `13`, `14` in
-`authentik-blueprints-configmap.yaml`):
-
-- **Invite-only.** No public sign-up anywhere. New accounts come only from
-  invitations on flow `integratn-invitation`, used one of two ways: the
-  invitation link (username + password + MFA), or a Google button on the
-  sign-in page with the Google account whose email is in the invite's Fixed
-  data (flow `integratn-source-enrollment`, gated by an expression policy
-  because authentik loses the invite token across the Google redirect and its
-  Source stage is enterprise-only). A Google account with no matching invite
-  is refused; an existing account's Google sign-in links to it by email.
-- **MFA required.** The brand signs in through `integratn-authentication`
-  (password, then TOTP/WebAuthn, enrolment forced if missing); Google sign-ins
-  run `integratn-source-authentication`, which trusts Google's own 2FA (no
-  second prompt, James's call). Password sign-in is home-network only: a deny
-  stage before the password refuses non-private client IPs and anything that
-  came through Cloudflare (`Cf-Ray`/`Cf-Connecting-Ip`), so from outside the
-  only way in is Google. The stock
-  `default-authentication-flow` is bound to a deny-all policy.
-- **Default-deny apps.** Every application is bound to a group: `homelab`
-  (ArgoCD, Kargo, Grafana, Bosun, Specmarshal, Qdrant, Umami, landing page,
-  Open WebUI), `open-webui-users`, `mealie-users`, `authentik Admins` (hermes,
-  cq, License desk), `home-family` (bound wherever media-viewer, open-webui-users or
-  mealie-users are). `media-management` and `media-viewer` have no apps bound
-  yet. Invited accounts start in `media-viewer`.
-- **Admin UI LAN-only.** `/if/admin` on `auth.` redirects to
-  `auth-admin.cluster.integratn.tech`, which only private client IPs may use
-  (pod range 10.244.0.0/16 and anything with Cloudflare headers refused first,
-  since the cloudflared connectors are pods) and which must never be published
-  on a tunnel.
-- **Superusers sign in at home only.** Google sign-in has no authentik MFA, so
-  a Google sign-in that came through Cloudflare is refused for superusers
-  (deny stage on `integratn-source-authentication`). Policy-gated deny stages
-  fail closed (`failure_result: true`). `auth.` sends HSTS.
-- **Public name `auth.integratn.tech`** (since 2026-11-25): Cloudflare tunnel
-  straight to the `authentik-server` Service, never the LAN gateway, with
-  `/if/admin` and `/api/v3/admin` answering 404 at the edge. Through it only
-  Google sign-in of non-admins and invitation sign-up work (password and
-  superusers are refused on Cloudflare traffic). On the LAN the name stays
-  `auth.cluster.integratn.tech`. Tunnel and DNS: IntegratnIO/infrastructure
-  `sites`.
-- **Sonarr and Radarr away from home** (PR open 2026-11-27, not live until
-  this repo's change merges AND IntegratnIO/infrastructure `sites` is
-  applied): `sonarr.integratn.tech` / `radarr.integratn.tech` through the
-  tunnel, straight to the apps' synced Services (never the vcluster gateway,
-  whose LAN rule leaves `/api` open to key holders). Cloudflare Access (free
-  plan) in front, signing in with authentik as OIDC (client `cloudflare-access`,
-  blueprint `authentik-blueprints-cloudflare-access`), `media-management` only,
-  checked by authentik's binding AND the Access policy's `groups` claim;
-  cloudflared re-checks the Access token. Paths that return the apps' API keys,
-  backups, logs, restart/shutdown and other systems' credentials answer 404 at
-  the edge. Bazarr and SABnzbd stay LAN-only (Bazarr's UI loads its full
-  settings, keys and provider passwords included).
-- **Edge protection for auth.integratn.tech** (PRs pending 2026-11-27, here
-  and IntegratnIO/infrastructure). Free Cloudflare plan only. The tunnel now
-  goes through nginx-gateway (listener `tunnel`, plain HTTP in-cluster), not
-  straight to authentik. Layers: (1) Cloudflare WAF custom rules: non-US
-  countries blocked, and anything in the account IP list `crowdsec_bans`
-  blocked; (2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
-  trusts only 10.244.0.0/16) makes `$remote_addr` the real client, and the
-  route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
-  `Cf-Ipcountry` other than US, and 404s the admin paths; (3) CrowdSec
-  (addon `crowdsec`) reads the gateway access log from Loki and bans; its
-  `ban-sync` Deployment mirrors local bans into the Cloudflare list (the
-  Worker bouncer needs a paid Workers plan in practice). LAPI state is an
-  emptyDir. Allowed countries: US only (James); change both repos together.
-- No bootstrap API token. `akadmin` is to be retired in favour of a named admin
-  (see the authentik addon README).
+**Identity**: authentik SSO (OIDC and proxy auth for every UI, invite-only,
+MFA required, default-deny app bindings, LAN-only admin). Details in
+[identity](/platform/identity.md). What is published to the internet through
+the Cloudflare tunnel, and the edge protection in front of it, is in
+[public access](/platform/public-access.md).
 
 **Secrets**: see [secret management](/platform/secret-management.md) — the
 no-Secrets-in-git chain.
