@@ -4,7 +4,7 @@ title: Security posture
 description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, Authentik SSO, VPA governance.
 tags: [security, kyverno, cilium, network-policy, trivy, authentik]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-27T17:30:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T20:55:00Z }
 stale_after: 2027-02-20
 sources:
   - id: live-kyverno-1126
@@ -147,7 +147,20 @@ Access model (since 2026-11-25, blueprints `03`, `11`, `12`, `13`, `14` in
   backups, logs, restart/shutdown and other systems' credentials answer 404 at
   the edge. Bazarr and SABnzbd stay LAN-only (Bazarr's UI loads its full
   settings, keys and provider passwords included).
-- **Reputation gates** (blueprint `15-reputation-gates`, PR pending
+- **Edge protection for auth.integratn.tech** (PRs pending 2026-11-27, here
+  and IntegratnIO/infrastructure). Free Cloudflare plan only. The tunnel now
+  goes through nginx-gateway (listener `tunnel`, plain HTTP in-cluster), not
+  straight to authentik. Layers: (1) Cloudflare WAF custom rules: non-US
+  countries blocked, and anything in the account IP list `crowdsec_bans`
+  blocked; (2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
+  trusts only 10.244.0.0/16) makes `$remote_addr` the real client, and the
+  route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
+  `Cf-Ipcountry` other than US, and 404s the admin paths; (3) CrowdSec
+  (addon `crowdsec`) reads the gateway access log from Loki and bans; its
+  `ban-sync` Deployment mirrors local bans into the Cloudflare list (the
+  Worker bouncer needs a paid Workers plan in practice). LAPI state is an
+  emptyDir. Allowed countries: US only (James); change both repos together.
+- **Reputation gates** (blueprint `15-reputation-gates`, PR #924 pending
   2026-11-27): on `integratn-authentication`, before identification, a
   Turnstile CAPTCHA when the client IP's reputation is <= -3 (anyone) and a
   deny when it is <= -10 **and** the request is not from the home network
