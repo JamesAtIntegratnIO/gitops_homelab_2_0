@@ -78,10 +78,14 @@ agent:
   hostVarLog: false
   acquisition: []
   additionalAcquisition:
+    # no_ready_check on both sources: the Loki gateway has no /ready route
+    # (404), and the agent exits when that probe fails. Queries go through it.
+    #
     # nginx-gateway data plane access log, via Loki (auth disabled, single
     # tenant). Label `type: nginx` picks the nginx parser.
     - source: loki
       url: http://loki-gateway.loki.svc.cluster.local
+      no_ready_check: true
       query: '{namespace="nginx-gateway", container="nginx"}'
       labels:
         type: nginx
@@ -97,6 +101,7 @@ agent:
     # always carry the real one. Private addresses are never banned.
     - source: loki
       url: http://loki-gateway.loki.svc.cluster.local
+      no_ready_check: true
       query: '{namespace="authentik", container="server"} |= "\"action\": "'
       labels:
         type: authentik
