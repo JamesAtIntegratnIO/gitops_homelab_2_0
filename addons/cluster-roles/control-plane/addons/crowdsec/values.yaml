@@ -103,9 +103,9 @@ agent:
   env:
     - name: COLLECTIONS
       value: "crowdsecurity/nginx crowdsecurity/base-http-scenarios crowdsecurity/http-cve firix/authentik"
-    # Turns a log line's `type` label into the program the parsers match on.
-    - name: PARSERS
-      value: "crowdsecurity/non-syslog"
+    # No PARSERS: crowdsecurity/non-syslog is gone from the hub (the engine
+    # now sets the program from an acquisition's `type` label itself), and the
+    # image treats a failed install as fatal -- the agent crash-looped on it.
   resources:
     requests:
       cpu: 50m
