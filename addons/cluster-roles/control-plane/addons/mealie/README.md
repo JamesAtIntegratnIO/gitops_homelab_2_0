@@ -50,7 +50,7 @@ these exist the pod crashloops and nothing else is affected.
   `deployment.yaml`.
 - **The arm64 allowlist.** Not listed, so the pod stays on the control-plane
   nodes (and never lands on the Pi 5).
-- **OKF.** `docs/okf/log.md` and `addons/addon-inventory.md` have no entry yet.
+- **OKF.** `docs/okf/addons/addon-inventory.md` has no entry yet.
 
 ## Running it
 

@@ -50,5 +50,4 @@ observations they came from.
 # Maintaining
 
 When the platform changes, update the affected concept(s), refresh
-`generated.at`, fix cross-links, append a dated entry to [log.md](log.md),
-and validate with the OKF checker (`/okf:validate docs/okf --strict`).
+`generated.at`, fix cross-links, and validate with the OKF checker (`/okf:validate docs/okf --strict`).

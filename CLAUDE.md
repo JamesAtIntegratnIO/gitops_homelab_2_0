@@ -179,14 +179,21 @@ discovered issue):
 
 1. Update the affected concept file(s) — keep `sources`, `generated`, and
    `stale_after` frontmatter honest.
-2. Add a line to [docs/okf/log.md](docs/okf/log.md) under today's date.
-3. Validate:
+2. Validate:
    ```bash
    /okf:validate docs/okf --strict
    ```
 
 Do not let the bundle drift; a stale bundle is worse than no bundle because it
 gets trusted.
+
+**No changelog, no shared append-only files.** There is no `docs/okf/log.md`
+(dropped 2026-12-27): every PR appended to the same spot under the same date,
+so any two open PRs conflicted. Git history and PR titles are the change
+record. Do not recreate it, and do not add another file that every PR appends
+to (a dated list, a running table). Put the change in the concept file it is
+about. When one concept keeps collecting edits from unrelated PRs, split it
+into one page per feature and leave a short pointer behind.
 
 ## MCP servers
 
