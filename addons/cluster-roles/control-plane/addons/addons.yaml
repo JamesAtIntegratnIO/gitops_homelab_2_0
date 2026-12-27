@@ -1201,6 +1201,10 @@ license-desk:
   # `oci://` on the URL, for the reason given at specmarshal.
   #
   # Not Kargo-tracked: Kargo holds no credential for the private package.
+  # Neither does the gate, so it lists this addon as new and will report a bump
+  # of `defaultVersion` as a chart it cannot render. Its helm keys logins by
+  # host, so a ghcr.io login there would be used for every public chart too, and
+  # an expired token would stop those rendering. Hence no login in bosun-registry.
   enabled: true
   namespace: license-desk
   chartName: license-desk
