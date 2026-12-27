@@ -250,6 +250,19 @@ spec:
       ports:
         - protocol: TCP
           port: 4200
+    # The License desk (licenses.cluster.integratn.tech), behind authentik. The
+    # other half is the chart's own NetworkPolicy (networkPolicy.ingressFrom in
+    # license-desk/values.yaml).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: license-desk
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: license-desk
+      ports:
+        - protocol: TCP
+          port: 8090
     # Umami: the dashboard (stats.cluster.integratn.tech, behind authentik)
     # and its MCP endpoint (mcp.cluster.integratn.tech/umami/mcp). The other
     # half is allow-gateway-ingress in umami.yaml, which admits this pod to

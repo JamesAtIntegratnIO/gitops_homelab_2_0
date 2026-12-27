@@ -1,0 +1,48 @@
+# Values for the License desk chart (IntegratnIO/license-desk, chart/). The
+# image is left to the chart, which pins it by digest, so bumping
+# `defaultVersion` in addons.yaml moves both.
+image:
+  pullSecret: license-desk-pull
+
+keygen:
+  tokenSecret:
+    name: license-desk
+
+# authentik signs people in (httproute.yaml, snippetsfilter.yaml) and the desk
+# takes who they are from this header, so there is one login and the timeline
+# names the person. The header is only as good as the chart's NetworkPolicy,
+# which admits nginx-gateway and nobody else.
+signIn:
+  userHeader: X-authentik-username
+
+networkPolicy:
+  ingressFrom:
+    - nginx-gateway
+
+# SQLite, so not NFS. local-nvme exists only on the Pi 5, like cq-server's.
+persistence:
+  storageClassName: local-nvme
+nodeSelector:
+  node.integratn.tech/board: rpi5
+tolerations:
+  - key: node.integratn.tech/arch
+    operator: Equal
+    value: arm64
+    effect: NoSchedule
+priorityClassName: platform-batch
+
+# datacron's Hermes export, which admits the Pi 5 (nix_dots_2
+# hosts/datacron/hermes-backup.nix), in a directory of the desk's own. 04:50
+# UTC, after hermes-backup and cq-backup. Watched by HermesBackupStale.
+backup:
+  enabled: true
+  schedule: "50 4 * * *"
+  subPath: license-desk
+  volume:
+    nfs:
+      server: 10.0.3.5
+      path: /srv/backups/hermes
+
+# The token is read once, at start.
+annotations:
+  secret.reloader.stakater.com/reload: license-desk

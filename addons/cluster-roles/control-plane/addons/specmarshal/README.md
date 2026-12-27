@@ -15,9 +15,10 @@ What the chart leaves to the cluster is in this directory:
 | File | What it is |
 |---|---|
 | `values.yaml` | the chart's values: the two Secrets below by name, the home's size and class, and the stop grace period |
-| `externalsecret.yaml` | `specmarshal-env`, the orchestrator's environment (the Postgres store and the model's settings); `specmarshal-registry`, the image pull secret; `specmarshal-license`, the key the chart enters; `specmarshal-github-app`, the App the chart stores; and `specmarshal-sign-in`, the App's OAuth client people sign in with |
+| `externalsecret.yaml` | `specmarshal-env`, the orchestrator's environment (the Postgres store and the model's settings); `specmarshal-registry`, the image pull secret; `specmarshal-license`, the key the chart enters; `specmarshal-github-app`, the App the chart stores; `specmarshal-sign-in`, the App's OAuth client (unused since sign-in moved to authentik); and `specmarshal-oidc`, the authentik OIDC client people sign in with |
+| `oidc-generated-secret.yaml` | the PushSecret that writes the 1Password item `generated-specmarshal-oidc` once, create-only, which both Specmarshal and authentik read |
 | `limits.yaml` | LimitRange and ResourceQuota on the namespace. The quota caps how many iterations run at once |
-| `httproute.yaml`, `snippetsfilter.yaml` | `specmarshal.cluster.integratn.tech`, behind authentik and then the surface's own GitHub sign-in |
+| `httproute.yaml`, `snippetsfilter.yaml` | `specmarshal.cluster.integratn.tech`, behind authentik's forward-auth and then the surface's own OIDC sign-in, also at authentik |
 
 Elsewhere:
 
@@ -26,8 +27,11 @@ Elsewhere:
   and the gateway's half of the ingress is in `nginx-gateway.yaml`.
 - ArgoCD's login to the registry is
   `clusters/the-cluster/addons/argo-cd/manifests/specmarshal-registry-externalsecret.yaml`.
-- The authentik provider is `08a-specmarshal-proxy-provider.yaml` in the
-  blueprint ConfigMap.
+- The authentik forward-auth provider is `08a-specmarshal-proxy-provider.yaml`
+  in the blueprint ConfigMap. The OIDC provider people sign in through is
+  `authentik-blueprints-specmarshal.yaml` (application `specmarshal-sign-in`,
+  issuer `https://auth.cluster.integratn.tech/application/o/specmarshal-sign-in/`),
+  and its credentials reach authentik through `authentik-specmarshal-secret.yaml`.
 
 ## Before merging
 

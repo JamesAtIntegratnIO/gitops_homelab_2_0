@@ -119,6 +119,7 @@
                 - { title: Kargo,       url: "https://kargo.cluster.integratn.tech",       icon: "mdi:truck-cargo-container" }
                 - { title: Bosun,       url: "https://bosun.cluster.integratn.tech",       icon: "mdi:ferry" }
                 - { title: Specmarshal, url: "https://specmarshal.cluster.integratn.tech", icon: "mdi:clipboard-text-outline" }
+                - { title: License desk, url: "https://licenses.cluster.integratn.tech", icon: "mdi:key-chain-variant" }
                 - { title: Authentik,   url: "https://auth.cluster.integratn.tech",        icon: "di:authentik" }
                 - { title: Trivy,       url: "https://trivy.cluster.integratn.tech",       icon: "di:trivy.png" }
                 - { title: Goldilocks,  url: "https://goldilocks.cluster.integratn.tech",  icon: "mdi:scale-balance" }

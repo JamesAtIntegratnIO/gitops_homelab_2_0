@@ -908,6 +908,59 @@ data:
             Drives autonomous coding sessions over a spec's tickets.
           policy_engine_mode: all
 
+  08a2-license-desk-proxy-provider.yaml: |
+    # Authentik Blueprint: License Desk Proxy Provider
+    # Forward-auth for the License desk, the same shape as specmarshal's above.
+    # Numbered 08a2 so it sorts before 09-embedded-outpost, whose provider list
+    # `!Find`s it.
+    #
+    # The desk has no login of its own and can read and issue every Specmarshal
+    # license key, so the application is bound to `authentik Admins` alone. The
+    # nginx half is the SnippetsFilter in
+    # addons/cluster-roles/control-plane/addons/license-desk/.
+    version: 1
+    metadata:
+      name: license-desk-proxy-provider
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    entries:
+      - model: authentik_providers_proxy.proxyprovider
+        identifiers:
+          name: license-desk-proxy-provider
+        id: license-desk-proxy-provider
+        attrs:
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+          mode: forward_single
+          # Must match the HTTPRoute's hostname exactly, scheme included.
+          external_host: https://licenses.cluster.integratn.tech
+          access_token_validity: minutes=60
+
+      - model: authentik_core.application
+        identifiers:
+          slug: license-desk
+        id: license-desk-app
+        attrs:
+          meta_icon: /static/dist/assets/images/apps/license-desk.svg
+          name: License desk
+          provider: !KeyOf license-desk-proxy-provider
+          open_in_new_tab: true
+          launch_url: https://licenses.cluster.integratn.tech
+          group: Platform Services
+          meta_description: >-
+            Companies, licenses and renewals for Specmarshal, over Keygen.
+          policy_engine_mode: all
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf license-desk-app
+          group: !Find [authentik_core.group, [name, "authentik Admins"]]
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+
   08b-umami-proxy-provider.yaml: |
     # Authentik Blueprint: Umami Dashboard Proxy Provider
     # Forward-auth for the Umami dashboard, the same shape as specmarshal's
@@ -1154,6 +1207,7 @@ data:
             - !Find [authentik_providers_proxy.proxyprovider, [name, qdrant-proxy-provider]]
             - !Find [authentik_providers_proxy.proxyprovider, [name, bosun-proxy-provider]]
             - !Find [authentik_providers_proxy.proxyprovider, [name, specmarshal-proxy-provider]]
+            - !Find [authentik_providers_proxy.proxyprovider, [name, license-desk-proxy-provider]]
             - !Find [authentik_providers_proxy.proxyprovider, [name, umami-proxy-provider]]
             - !Find [authentik_providers_proxy.proxyprovider, [name, homepage-proxy-provider]]
             - !Find [authentik_providers_proxy.proxyprovider, [name, sonarr-proxy-provider]]
@@ -1234,7 +1288,8 @@ data:
     # app.
     #
     #   authentik Admins   authentik superusers (00-admin-group.yaml). Also the
-    #                      only group for hermes and cq, and an admin role
+    #                      only group for hermes, cq and license-desk, and an
+    #                      admin role
     #                      inside ArgoCD / Grafana / Kargo / Open WebUI / Mealie.
     #   homelab            runs the platform: ArgoCD, Kargo, Grafana, Bosun,
     #                      Specmarshal, Qdrant, Umami, the landing page, plus
