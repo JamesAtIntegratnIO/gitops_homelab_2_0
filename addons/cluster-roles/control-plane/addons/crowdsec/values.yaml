@@ -26,6 +26,13 @@ image:
   repository: ghcr.io/crowdsecurity/crowdsec
   tag: "v1.8.2@sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4"
 
+  # The chart's two registration hooks (capi-register-job,
+  # lapi-cscli-register-job) copy kubectl out of this image. The chart default
+  # is alpine/kubectl:latest; pinned to the server's minor, by digest.
+  kubectl:
+    repository: mirror.gcr.io/alpine/kubectl
+    tag: "1.36.4@sha256:a2cd8ee034cbe04d651e565b3373299b31921de5c2af86490559e21b3e197808"
+
 container_runtime: containerd
 
 # LAPI secret and agent registration token from crowdsec-extras/secrets.yaml,
