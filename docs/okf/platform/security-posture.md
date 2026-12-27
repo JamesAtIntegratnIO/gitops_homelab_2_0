@@ -4,7 +4,7 @@ title: Security posture
 description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, Authentik SSO, VPA governance.
 tags: [security, kyverno, cilium, network-policy, trivy, authentik]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-26T02:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T20:55:00Z }
 stale_after: 2027-02-20
 sources:
   - id: live-kyverno-1126
@@ -135,6 +135,44 @@ Access model (since 2026-11-25, blueprints `03`, `11`, `12`, `13`, `14` in
   superusers are refused on Cloudflare traffic). On the LAN the name stays
   `auth.cluster.integratn.tech`. Tunnel and DNS: IntegratnIO/infrastructure
   `sites`.
+- **Sonarr and Radarr away from home** (PR open 2026-11-27, not live until
+  this repo's change merges AND IntegratnIO/infrastructure `sites` is
+  applied): `sonarr.integratn.tech` / `radarr.integratn.tech` through the
+  tunnel, straight to the apps' synced Services (never the vcluster gateway,
+  whose LAN rule leaves `/api` open to key holders). Cloudflare Access (free
+  plan) in front, signing in with authentik as OIDC (client `cloudflare-access`,
+  blueprint `authentik-blueprints-cloudflare-access`), `media-management` only,
+  checked by authentik's binding AND the Access policy's `groups` claim;
+  cloudflared re-checks the Access token. Paths that return the apps' API keys,
+  backups, logs, restart/shutdown and other systems' credentials answer 404 at
+  the edge. Bazarr and SABnzbd stay LAN-only (Bazarr's UI loads its full
+  settings, keys and provider passwords included).
+- **Edge protection for auth.integratn.tech** (PRs pending 2026-11-27, here
+  and IntegratnIO/infrastructure). Free Cloudflare plan only. The tunnel now
+  goes through nginx-gateway (listener `tunnel`, plain HTTP in-cluster), not
+  straight to authentik. Layers: (1) Cloudflare WAF custom rules: non-US
+  countries blocked, and anything in the account IP list `crowdsec_bans`
+  blocked; (2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
+  trusts only 10.244.0.0/16) makes `$remote_addr` the real client, and the
+  route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
+  `Cf-Ipcountry` other than US, and 404s the admin paths; (3) CrowdSec
+  (addon `crowdsec`) reads the gateway access log from Loki and bans; its
+  `ban-sync` Deployment mirrors local bans into the Cloudflare list (the
+  Worker bouncer needs a paid Workers plan in practice). LAPI state is an
+  emptyDir. Allowed countries: US only (James); change both repos together.
+- **Reputation gates** (blueprint `15-reputation-gates`, PR #924 pending
+  2026-11-27): on `integratn-authentication`, before identification, a
+  Turnstile CAPTCHA when the client IP's reputation is <= -3 (anyone) and a
+  deny when it is <= -10 **and** the request is not from the home network
+  (LAN is never denied). Reputation Policies pass at or BELOW the threshold,
+  so they are bound un-negated; each (IP, username) row is clamped to -5..+5
+  and expires 24h after first write. IP only, never username (would let
+  anyone lock out a named user). Turnstile keys from 1Password
+  `authentik-turnstile`; without them the CAPTCHA is skipped.
+  `AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS` is the pod network only. Known
+  limit: through Cloudflare the client IP is the leftmost X-Forwarded-For
+  entry, which the client can forge, so the public-side gate is evadable and
+  a forged LAN address can at most force a CAPTCHA.
 - No bootstrap API token. `akadmin` is to be retired in favour of a named admin
   (see the authentik addon README).
 

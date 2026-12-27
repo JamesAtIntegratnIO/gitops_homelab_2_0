@@ -58,6 +58,15 @@ global:
       value: "0.0.0.0:9443"
     - name: AUTHENTIK_LISTEN__METRICS
       value: "0.0.0.0:9300"
+    # Who may set X-Forwarded-For. authentik's default trusts loopback and
+    # every private range; only pods ever connect to authentik-server (it is
+    # a ClusterIP behind NetworkPolicy): nginx-gateway for the LAN names,
+    # cloudflared for auth.integratn.tech. So trust the pod network only.
+    # The client IP authentik then uses is the LEFTMOST X-Forwarded-For
+    # entry, which a client can still write through Cloudflare; see
+    # 15-reputation-gates.yaml for why that cannot deny the LAN.
+    - name: AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS
+      value: "127.0.0.0/8,10.244.0.0/16"
     # Bootstrap admin account
     - name: AUTHENTIK_BOOTSTRAP_PASSWORD
       valueFrom:
@@ -123,6 +132,38 @@ global:
           name: authentik-mealie-oidc
           key: client-secret
           optional: true
+    # Cloudflare Turnstile keys for the reputation CAPTCHA
+    # (15-reputation-gates.yaml, ExternalSecret authentik-turnstile).
+    # `optional: true` like Mealie's: without the 1Password item the CAPTCHA
+    # entries are skipped and authentik still starts.
+    - name: TURNSTILE_SITE_KEY
+      valueFrom:
+        secretKeyRef:
+          name: authentik-turnstile
+          key: site-key
+          optional: true
+    - name: TURNSTILE_SECRET_KEY
+      valueFrom:
+        secretKeyRef:
+          name: authentik-turnstile
+          key: secret-key
+          optional: true
+    # Cloudflare Access's OIDC client (authentik-blueprints-cloudflare-access):
+    # Access signs people in to the media apps on *.integratn.tech through
+    # authentik. Optional like Mealie's: until the generated 1Password item
+    # exists the blueprint's entries are skipped, and SSO still starts.
+    - name: CLOUDFLARE_ACCESS_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: authentik-cloudflare-access-oidc
+          key: client-id
+          optional: true
+    - name: CLOUDFLARE_ACCESS_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: authentik-cloudflare-access-oidc
+          key: client-secret
+          optional: true
     # Specmarshal's OIDC client for blueprint configuration
     # (authentik-blueprints-specmarshal). `optional: true` for Mealie's reason:
     # a missing 1Password item leaves that blueprint unapplied and nothing else.
@@ -149,6 +190,13 @@ global:
         secretKeyRef:
           name: authentik-google-oauth
           key: client-secret
+
+  # Env above is read once, at start. Reloader rolls server and worker when
+  # this Secret's value CHANGES (a rotation). It does not act on the Secret
+  # being created, so the first time it appears the pods need one rollout
+  # restart if they started before it (see authentik-cloudflare-access-oidc.yaml).
+  deploymentAnnotations:
+    secret.reloader.stakater.com/reload: "authentik-cloudflare-access-oidc"
 
   # Affinity preset (new format for 2025.x chart)
   affinity:
@@ -187,6 +235,8 @@ blueprints:
     - authentik-blueprints-brand
     # Mealie's OAuth2 provider, application and groups
     - authentik-blueprints-mealie
+    # Cloudflare Access's OIDC client, for the media apps on *.integratn.tech
+    - authentik-blueprints-cloudflare-access
     # Specmarshal's OIDC sign-in provider and application
     - authentik-blueprints-specmarshal
   secrets: []
