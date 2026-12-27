@@ -1210,7 +1210,7 @@ license-desk:
   chartName: license-desk
   project: platform-services
   chartRepository: ghcr.io/integratnio/license-desk/charts
-  defaultVersion: 0.1.0
+  defaultVersion: 0.1.1
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/license-desk
