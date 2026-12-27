@@ -1,0 +1,37 @@
+# udm-cert: pushes the UniFi console certificate to the UDM over SSH
+# (addons/cluster-roles/control-plane/addons/udm-cert).
+#
+# The namespace gets its default-deny from the Kyverno generate policy like any
+# other. The push pod talks to exactly one thing: sshd on the UDM, 192.168.0.1
+# port 22. It dials the address, so it needs no DNS, and it does not use the
+# Kubernetes API (no token is mounted). 192.168.0.1 is not a node address, so
+# a plain ipBlock matches it (same as mealie's Postgres rule).
+#
+# The Namespace lives here, like talos-backup's, so this policy never targets a
+# namespace that does not exist yet.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: udm-cert
+  labels:
+    app.kubernetes.io/part-of: platform
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-udm-ssh
+  namespace: udm-cert
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: udm-cert-push
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.0.1/32
+      ports:
+        - protocol: TCP
+          port: 22

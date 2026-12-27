@@ -593,7 +593,7 @@ cilium:
   namespace: kube-system
   project: platform-services
   chartRepository: https://helm.cilium.io/
-  defaultVersion: 1.20.5
+  defaultVersion: 1.20.6
   selector:
     matchExpressions:
       - key: cluster_role

@@ -1,0 +1,22 @@
+# guest.integratn.tech in public DNS, DNS-only, pointing at the console's LAN
+# address. Guests normally resolve it through the UDM (a UniFi local DNS record
+# with the same answer), but a phone with Private DNS / DoH asks the internet
+# instead and would otherwise get NXDOMAIN and no sign-in page. Same practice
+# as the *.cluster.integratn.tech records external-dns already publishes with
+# private addresses. Needs `crd` in external-dns's sources
+# (clusters/the-cluster/addons/external-dns/values.yaml).
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: guest-portal
+  namespace: udm-cert
+spec:
+  endpoints:
+    - dnsName: guest.integratn.tech
+      recordType: A
+      recordTTL: 300
+      targets:
+        - 192.168.0.1
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"

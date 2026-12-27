@@ -73,7 +73,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: cq-server
-          image: ghcr.io/mozilla-ai/cq/server:v0.12.4@sha256:5424a5db01f3e427f028fdee9699d641f6dc8434b6d327f04f07a707b9a43092
+          image: ghcr.io/mozilla-ai/cq/server:v0.12.6@sha256:e357f7b8b81a319331de9007d9068e7dbe64e2ca542b6ca1162c4bd94b467bf9
           env:
             - name: CQ_PORT
               value: "3000"

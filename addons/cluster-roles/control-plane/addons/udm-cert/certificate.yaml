@@ -1,0 +1,23 @@
+# The UniFi console certificate: guest.integratn.tech is the hotspot portal
+# name (the portal redirects guests there once "use hostname" is on),
+# unifi.integratn.tech the console. Both resolve to 192.168.0.1 through UniFi
+# local DNS records; guest.integratn.tech is also public (dnsendpoint.yaml) for
+# phones that use their own private DNS. A dedicated certificate, not the
+# *.cluster wildcard, so the UDM never holds a key that serves the cluster.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: udm-cert
+  namespace: udm-cert
+spec:
+  secretName: udm-cert-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - guest.integratn.tech
+    - unifi.integratn.tech
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

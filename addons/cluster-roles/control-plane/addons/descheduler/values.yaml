@@ -63,6 +63,17 @@ deschedulerPolicy:
         - name: RemovePodsViolatingTopologySpreadConstraint
         - name: LowNodeUtilization
           args:
+            # mcp-system is left out of rebalancing only (taint, affinity and
+            # restart evictions still apply). Its pods are Hermes's tool
+            # servers: an eviction drops Hermes's MCP session, and the
+            # replacement lands back on the same Pi 4 (talos-pi4-2), so every
+            # 30-minute pass evicted them again. Week of 2026-12-06: 98-148 pods
+            # per server and 210 keepalive failures in Hermes, each within
+            # 5 minutes of a new pod. They are a few tens of Mi each, so
+            # moving them never fixed the node's memory anyway.
+            evictableNamespaces:
+              exclude:
+                - mcp-system
             thresholds:
               cpu: 20
               memory: 20

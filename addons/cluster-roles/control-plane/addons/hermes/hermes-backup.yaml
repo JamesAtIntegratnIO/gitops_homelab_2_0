@@ -65,7 +65,7 @@ spec:
           containers:
             - name: backup
               # Keep equal to the Deployment's image in hermes-agent.yaml.
-              image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v0.23.4-stt-cq0.19.2-tc1.13.12@sha256:4fe9762b33342b73acb871a8fd6afc58b48b0d7378701f6f0995cab1736d47f2
+              image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12@sha256:7fe96db820c525afd98be90024c86774e1da0f33a0cf7468448ca746e13d3257
               command: [/bin/sh, -eu, -c]
               args:
                 - |

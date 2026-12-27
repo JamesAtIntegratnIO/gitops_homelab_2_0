@@ -599,7 +599,7 @@ loki:
   chartName: loki
   project: platform-services
   chartRepository: https://grafana-community.github.io/helm-charts
-  defaultVersion: 21.6.3
+  defaultVersion: 21.6.7
   selector:
     matchExpressions:
       - key: cluster_role
@@ -650,7 +650,7 @@ goldilocks:
   chartName: goldilocks
   project: platform-services
   chartRepository: https://charts.fairwinds.com/stable
-  defaultVersion: 11.3.1
+  defaultVersion: 11.3.3
   selector:
     matchExpressions:
       - key: cluster_role
@@ -797,7 +797,7 @@ qdrant:
   namespace: ai
   chartName: qdrant
   chartRepository: "https://qdrant.github.io/qdrant-helm"
-  defaultVersion: 1.20.2
+  defaultVersion: 1.21.0
   project: platform-services
   selector:
     matchExpressions:
@@ -905,7 +905,7 @@ kargo:
   chartName: kargo
   project: platform-services
   chartRepository: oci://ghcr.io/akuity/kargo-charts/kargo
-  defaultVersion: 1.12.7
+  defaultVersion: 1.12.9
   selectorMatchLabels:
     cluster_role: control-plane
   additionalResources:
@@ -1134,10 +1134,86 @@ specmarshal:
   # decoder overflow (CVE-2026-111497, IntegratnIO/specmarshal-pro#300, #303).
   # The pod now runs as 1000:1000 on a read-only root. The home needs no chown
   # for that: its export maps every uid to 99:100 (specmarshal/README.md).
-  defaultVersion: 0.2.0-rc.12
+  # 0.2.0-rc.52 -- people sign in with OIDC (IntegratnIO/specmarshal-pro#441,
+  # first in rc.45), here at authentik (`signIn` in values.yaml). The chart
+  # also gained trustedCAs, scratch and iterations.ephemeralStorageLimit, all
+  # left at their defaults, and the image moved to
+  # registry.integratn.io/integratn/specmarshal, which the same pull secret
+  # covers.
+  defaultVersion: 0.2.0-rc.52
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/specmarshal
+  selector:
+    matchExpressions:
+      - key: cluster_role
+        operator: NotIn
+        values: ['vcluster']
+  # Defaulted fields the manifests do not set, so the app is not OutOfSync
+  # forever while syncing successfully every time. The ExternalSecret and
+  # HTTPRoute blocks are bosun's, for the same reasons; the template's
+  # mergePolicy is defaulted on the two ExternalSecrets that use one.
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.target.deletionPolicy
+        - .spec.target.template.mergePolicy
+        - .spec.data[]?.remoteRef.conversionStrategy
+        - .spec.data[]?.remoteRef.decodingStrategy
+        - .spec.data[]?.remoteRef.metadataPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      jqPathExpressions:
+        - .status
+        - .spec.parentRefs[]?.group
+        - .spec.parentRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.group
+        - .spec.rules[]?.backendRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.weight
+    - group: gateway.nginx.org
+      kind: SnippetsFilter
+      jqPathExpressions:
+        - .status
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+
+license-desk:
+  # License desk -- https://github.com/IntegratnIO/license-desk (private) --
+  # companies, licenses, contracts and renewals for Specmarshal, over Keygen.
+  # At licenses.cluster.integratn.tech, behind authentik (admins only).
+  #
+  # The chart is the Deployment, its SQLite file on local-nvme, a nightly
+  # backup, and its own NetworkPolicies: out to DNS and Keygen's API, in from
+  # nginx-gateway. Beside this file, in license-desk/: the two Secrets, the
+  # route and authentik's filter. The gateway's half of the network path is in
+  # network-policies/nginx-gateway.yaml.
+  #
+  # Chart and image are private on ghcr.io. ArgoCD pulls the chart with
+  # `license-desk-registry-repo` and the kubelet pulls the image with
+  # `license-desk-pull`, both from the 1Password item `license-desk`. No
+  # `oci://` on the URL, for the reason given at specmarshal.
+  #
+  # Not Kargo-tracked: Kargo holds no credential for the private package.
+  # Neither does the gate, so it lists this addon as new and will report a bump
+  # of `defaultVersion` as a chart it cannot render. Its helm keys logins by
+  # host, so a ghcr.io login there would be used for every public chart too, and
+  # an expired token would stop those rendering. Hence no login in bosun-registry.
+  enabled: true
+  namespace: license-desk
+  chartName: license-desk
+  project: platform-services
+  chartRepository: ghcr.io/integratnio/license-desk/charts
+  defaultVersion: 0.1.2
+  additionalResources:
+    type: manifest
+    path: addons/cluster-roles/control-plane/addons/license-desk
   selector:
     matchExpressions:
       - key: cluster_role
