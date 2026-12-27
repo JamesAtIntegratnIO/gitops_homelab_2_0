@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-27
+* **Update**: **License desk (`license-desk` addon).** Specmarshal's companies, licenses and contracts over Keygen, at `licenses.cluster.integratn.tech`. authentik signs people in (`authentik Admins` only) and the desk takes the username from the forward-auth header, so its NetworkPolicy, which the chart ships, admits nginx-gateway alone. Egress is DNS and public 443 for `api.keygen.sh`. Private chart and image on ghcr.io, pulled with the `GHCR_TOKEN` field of the 1Password item `license-desk`: the first ghcr credential in the cluster, scoped in ArgoCD to that chart's path. SQLite on local-nvme, copied nightly to datacron and watched by the Hermes backup alerts.
+
 ## 2026-12-23
 * **Update**: **Hermes Agent v0.23.6 -> v1.0.8** (derived image `v1.0.8-stt-cq0.19.2-tc1.13.12`, `sha256:7fe96db8...`, in `hermes-agent.yaml` and `hermes-backup.yaml`; `_config_version` 60). Closes GHSA-jhq9-2fj9-wjvq / CVE-2026-153026 (High) in the dashboard's git review routes. `delegation.max_iterations: 250` keeps the subagent step cap, which v1.0 removes by default; it needs the version stamp, because the 56 -> 57 migration deletes a value of exactly 250. See [Hermes Agent](addons/hermes.md).
 
