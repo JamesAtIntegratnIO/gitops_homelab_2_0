@@ -74,6 +74,14 @@ data:
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
           client_type: confidential
+          # authentik 2026.8 refuses every grant a provider does not list, and
+          # a provider created without this has none: Access's code exchange
+          # then fails with "Invalid grant_type" and Access shows "Failed to
+          # fetch user/group information". authorization_code for the sign-in,
+          # refresh_token for the refresh token it is given.
+          grant_types:
+            - authorization_code
+            - refresh_token
           client_id: !Context client_id
           client_secret: !Context client_secret
           redirect_uris:
