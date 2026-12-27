@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-27
+* **Update**: **license-desk 0.1.1 to 0.1.2.** Every license the desk makes now admits one install, whatever its Keygen policy allows (`paid` allows 4). Only the version in the chart changed. [Addon inventory](addons/addon-inventory.md) updated.
 * **Update**: **license-desk 0.1.0 to 0.1.1.** A company whose group was deleted in Keygen kept showing in the desk as if it were still there. It is now marked "Not in Keygen", raised in Needs you, and can be removed from its page. The chart is otherwise unchanged. The gate cannot render the private chart; in its repository only the version in `Chart.yaml` changed between the two. [Addon inventory](addons/addon-inventory.md) updated.
 * **Update**: **License desk (`license-desk` addon).** Specmarshal's companies, licenses and contracts over Keygen, at `licenses.cluster.integratn.tech`. authentik signs people in (`authentik Admins` only) and the desk takes the username from the forward-auth header, so its NetworkPolicy, which the chart ships, admits nginx-gateway alone. Egress is DNS and public 443 for `api.keygen.sh`. Private chart and image on ghcr.io, pulled with the `GHCR_TOKEN` field of the 1Password item `license-desk`: the first ghcr credential in the cluster, scoped in ArgoCD to that chart's path. SQLite on local-nvme, copied nightly to datacron and watched by the Hermes backup alerts.
 
