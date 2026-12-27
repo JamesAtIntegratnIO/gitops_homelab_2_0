@@ -371,6 +371,22 @@ projects:
         updates:
           - file: addons/cluster-roles/control-plane/addons/matrix-alertmanager-receiver/deployment.yaml
             keys: [spec.template.spec.containers.0.image]
+      alpine-git:
+        scope: images
+        # Docker Hub, polled anonymously -- held at the old cadence while the
+        # rest of the images go to 15m. See defaults.interval above.
+        interval: 6h0m0s
+        # OpenSSH carrier for the udm-cert-push CronJob (it runs a shell, not
+        # git), so any release is fine.
+        image:
+          repoURL: docker.io/alpine/git
+          allowTags: ['^\d+\.\d+\.\d+$']
+        verify:
+          apps:
+            - udm-cert-the-cluster
+        updates:
+          - file: addons/cluster-roles/control-plane/addons/udm-cert/cronjob.yaml
+            keys: [spec.jobTemplate.spec.template.spec.containers.0.image]
       alpine-k8s:
         scope: images
         # Docker Hub, polled anonymously -- held at the old cadence while the

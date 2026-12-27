@@ -22,6 +22,7 @@ Start with [Getting started](getting-started.md); consult
 * [Storage](platform/storage.md) - NFS-backed storage classes, who uses them, accepted limits.
 * [Security posture](platform/security-posture.md) - enforced policies, scanning, SSO, resource governance.
 * [Resilience](platform/resilience.md) - how the cluster heals itself: the seven layers, the one rule, and what is still outside git's reach.
+* [UniFi console certificate](platform/udm-cert.md) - Let's Encrypt certificate for the UDM console and hotspot portal (guest.integratn.tech), pushed daily over a forced-command SSH key; run by hand, firmware-update recovery.
 * [Backups](platform/backups.md) - the recovery layer: nightly etcd snapshots of both clusters to the Unraid share, the alerts on them, and the restore paths.
 * [Observability](platform/observability.md) - hub-and-spoke metrics, Loki logging, Matrix alerting with log deep-links.
 * [AI stack](platform/ai-stack.md) - Open WebUI, Qdrant, MCP servers, and the retired llmkube/git-indexer.

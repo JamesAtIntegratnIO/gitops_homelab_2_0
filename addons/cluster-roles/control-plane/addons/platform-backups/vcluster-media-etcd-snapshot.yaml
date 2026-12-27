@@ -66,7 +66,7 @@ spec:
               # Kept on the same minor as the etcd the vcluster runs
               # (platform/vclusters: registry.k8s.io/etcd:3.6.x); Kargo tracks
               # this line under addons.targets.vcluster-etcd-snapshot-client.
-              image: registry.k8s.io/etcd:3.6.17-0@sha256:f84fa13db51b1458a5a51d7eb3fa303c179dd28f5d337935418a5bae4a305e5f
+              image: registry.k8s.io/etcd:3.6.18-0@sha256:476376559da943bafe3b507f7066837a7d8e056bac011e81ccea36b1629055e3
               args:
                 - etcdctl
                 - --endpoints=https://vcluster-media-etcd.vcluster-media.svc:2379
@@ -97,7 +97,7 @@ spec:
                   subPath: backups/vcluster-media-etcd
           containers:
             - name: finalize
-              image: docker.io/alpine/k8s:1.35.10@sha256:fa1cea4a667a98eef1ebd9b899897b5f9fa3e0254936505b4eeb9ee27ec22e91
+              image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
               command: [/bin/sh, -euo, pipefail, -c]
               args:
                 - |
