@@ -4,7 +4,7 @@ title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
 status: active
-generated: { by: claude-code, at: 2026-12-28T17:25:00Z }
+generated: { by: claude-code, at: 2026-12-28T23:20:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -52,14 +52,28 @@ personal account as well as IntegratnIO.
 |---|---|---|---|
 | infrastructure | `sites`, `dns`, `github-organization` | IntegratnIO/infrastructure `/<name>` | OpenTofu 1.13.11 |
 | mexican-train | `mexican-train` | JamesAtIntegratnIO/mexican-train `/terraform` | Terraform 1.15.8 |
+| specmarshal-registry | `worker-production` | IntegratnIO/specmarshal-registry `/terraform/worker` | OpenTofu 1.13.11 |
 
 Every root reads its token through the 1Password provider (`inra-repo-cloudflare-api-token`,
 `github-organization-token`). The states came from GCS / R2 on 2026-12-28; those
 copies stay as backups. Terrakube gives an uploaded state a new lineage and
 serial 1, so an old copy only goes back with `state push -force`. First real
 apply: infrastructure PR 22 (sites, job 12). Out of scope: infrastructure
-`bootstrap` (local state, makes the GCS bucket) and specmarshal-registry
-(`r2` retired; `worker` needs a Node build the executor can't do).
+`bootstrap` (local state, makes the GCS bucket), specmarshal-registry `r2`
+(retired) and the registry worker's dev deployment (still GCS, from the Mac).
+
+**specmarshal-registry worker** (production only, added 2026-12-28): the root
+hashes a Node-built bundle the executor can't build, so it runs only through
+the registry's own PR workflows (`terrakube-plan.yml`, `/merge` in
+`terrakube-merge.yml`, action `.github/actions/terrakube-tofu`). The runner
+builds the bundle in the sandbox image, adds production's tfvars, the
+1Password token files and a `cloud_override.tf`, and uploads the checkout as a
+CLI-driven run (the workspace folder makes tofu upload from the repo root).
+UI-started runs fail: the VCS clone has no bundle. Cloudflare token: account
+token `specmarshal-registry Cloudflare API token` (1Password homelab, section
+`tofu`, field `api_token`; Workers Editor, R2 Storage Write, Account Settings
+Read, and Workers Routes/DNS Write + Zone Read on integratn.io). State came
+from GCS `specmarshal-registry/worker-production` (serial 11, kept as backup).
 
 ## First install gotcha
 
