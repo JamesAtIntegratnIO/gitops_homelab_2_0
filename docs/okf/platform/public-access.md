@@ -1,10 +1,10 @@
 ---
 type: Security Posture
 title: Public access through Cloudflare
-description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
+description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr, Mealie) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:45:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:40:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -56,6 +56,23 @@ cloudflared re-checks the Access token. Paths that return the apps' API keys,
 backups, logs, restart/shutdown and other systems' credentials answer 404 at
 the edge. Bazarr and SABnzbd stay LAN-only (Bazarr's UI loads its full
 settings, keys and provider passwords included).
+
+# Mealie away from home
+
+`mealie.integratn.tech`, live once IntegratnIO/infrastructure `sites` is applied
+after this repo's side. Cloudflare Access in front with the same authentik
+client as Sonarr, its own Access application, for `mealie-users` or
+`home-family`. The tunnel goes to the gateway's `tunnel-mealie` listener (route
+`mealie-public`). Mealie then does its own authentik sign-in as a redirect in the
+same session. Three things make two hostnames work: `BASE_URL=/` (callback built
+from the name the browser used), `proxy_redirect` on the public route (authentik's
+LAN name to its public one), and both callbacks listed on the provider. Site
+administration is 404 from outside; API tokens and phone apps work at home only.
+The route carries `external-dns.alpha.kubernetes.io/controller: none`, or
+external-dns would publish the LAN address under the public name.
+
+authentik's Access client now lets in the groups of every app behind it, so the
+per-app Access policy is what separates Sonarr/Radarr from Mealie.
 
 # Edge protection for auth.integratn.tech
 

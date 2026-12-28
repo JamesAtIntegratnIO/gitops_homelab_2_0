@@ -1,5 +1,6 @@
 # mealie.cluster.integratn.tech -- LAN only (every *.cluster.integratn.tech name
-# resolves to the gateway VIP; nothing here is on the tunnel).
+# resolves to the gateway VIP). Away from home it is mealie.integratn.tech, at
+# the bottom of this file: a separate route, from the Cloudflare tunnel only.
 #
 # NO authentik forward-auth in front, on purpose. Forward-auth would block
 # Mealie's API tokens (the meal-plan and shopping-list API an agent uses) and
@@ -74,3 +75,98 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+---
+# mealie.integratn.tech: Mealie away from home, from the Cloudflare tunnel only.
+#
+# Cloudflare Access is in front (IntegratnIO/infrastructure, sites): nobody
+# reaches this route without an authentik sign-in in `mealie-users` or
+# `home-family`, and cloudflared checks Access's token on every request. Then
+# Mealie's own "Login with authentik" is a redirect through the same authentik
+# session, not a second prompt. API tokens and the phone apps do not work from
+# outside, on purpose: Access stops them.
+#
+# Through the gateway, not straight to the Service like Sonarr, for the
+# proxy_redirect below, the country check and CrowdSec's access log.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mealie-public
+  namespace: mealie
+  annotations:
+    # The DNS record is OpenTofu's (a CNAME to the tunnel). Without this,
+    # external-dns would publish the gateway's LAN address under this name.
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    - name: nginx-gateway
+      namespace: nginx-gateway
+      sectionName: tunnel-mealie
+  hostnames:
+    - mealie.integratn.tech
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: mealie-public-edge
+        # The listener is plain HTTP; the visitor is always on https. Mealie
+        # builds its OIDC callback address from this.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Forwarded-Proto
+                value: https
+              - name: X-Forwarded-Port
+                value: "443"
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: max-age=31536000
+      backendRefs:
+        - name: mealie
+          port: 9000
+---
+# The first three checks are authentik-public-edge's (authentik-httproute.yaml):
+# only from the tunnel, only through Cloudflare, only from the US. Change the
+# country list there, here, and in the infrastructure repo together.
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: mealie-public-edge
+  namespace: mealie
+spec:
+  snippets:
+    - context: http.server.location
+      value: |
+        if ($realip_remote_addr !~ "^10\.244\.") { return 403; }
+        if ($http_cf_ray = "") { return 403; }
+        if ($http_cf_ipcountry !~ "^(US)$") { return 403; }
+        # Site administration (users, backups, maintenance) stays on the LAN.
+        if ($uri ~* "^/(api/)?admin(/|$)") { return 404; }
+        # Mealie knows authentik by its LAN name and sends the browser there to
+        # sign in. Away from home that name does not resolve to anything
+        # reachable, so send the browser to authentik's public name instead.
+        # Mealie itself still exchanges the code over the LAN name, so the
+        # token's issuer matches what it expects.
+        proxy_redirect https://auth.cluster.integratn.tech/ https://auth.integratn.tech/;
+---
+# Upload size, as for the LAN route above (Cloudflare's own limit is 100 MB).
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ClientSettingsPolicy
+metadata:
+  name: mealie-public-client-settings
+  namespace: mealie
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: mealie-public
+  body:
+    maxSize: 64m
+    timeout: 120s
