@@ -40,9 +40,7 @@ grep -nE '^(<<<<<<< |\|\|\|\|\|\|\| |=======$|>>>>>>> )' <file>
 ```
 
 Match the full `<<<<<<< ours … ||||||| base … ======= theirs … >>>>>>>` shape
-and drop the base section entirely. For `docs/okf/log.md`, two branches adding
-bullets under the same date resolve to the **union** — assert the merged section
-equals the union of the sources before pushing.
+and drop the base section entirely.
 
 ## Pre-merge checks
 
@@ -102,8 +100,10 @@ alters reality:
 
 1. update the affected concept file(s), keeping `sources`, `generated` and
    `stale_after` frontmatter honest,
-2. add a line to [docs/okf/log.md](../../../docs/okf/log.md) under today's date,
-3. `/okf:validate docs/okf --strict`.
+2. `/okf:validate docs/okf --strict`.
+
+There is no `docs/okf/log.md` any more and no other changelog to append to:
+git history is the record. Don't recreate it (see CLAUDE.md).
 
 ## Non-negotiables
 

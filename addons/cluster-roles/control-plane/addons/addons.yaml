@@ -1040,7 +1040,7 @@ bosun:
   # blueprint ConfigMap. Published at bosun.cluster.integratn.tech, behind
   # authentik forward-auth. `web.httpRoute` stays OFF: the chart's route
   # cannot carry the filter that puts authentik in front.
-  defaultVersion: 0.39.3
+  defaultVersion: 0.39.4
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/bosun
@@ -1144,6 +1144,76 @@ specmarshal:
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/specmarshal
+  selector:
+    matchExpressions:
+      - key: cluster_role
+        operator: NotIn
+        values: ['vcluster']
+  # Defaulted fields the manifests do not set, so the app is not OutOfSync
+  # forever while syncing successfully every time. The ExternalSecret and
+  # HTTPRoute blocks are bosun's, for the same reasons; the template's
+  # mergePolicy is defaulted on the two ExternalSecrets that use one.
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.target.deletionPolicy
+        - .spec.target.template.mergePolicy
+        - .spec.data[]?.remoteRef.conversionStrategy
+        - .spec.data[]?.remoteRef.decodingStrategy
+        - .spec.data[]?.remoteRef.metadataPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      jqPathExpressions:
+        - .status
+        - .spec.parentRefs[]?.group
+        - .spec.parentRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.group
+        - .spec.rules[]?.backendRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.weight
+    - group: gateway.nginx.org
+      kind: SnippetsFilter
+      jqPathExpressions:
+        - .status
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+
+license-desk:
+  # License desk -- https://github.com/IntegratnIO/license-desk (private) --
+  # companies, licenses, contracts and renewals for Specmarshal, over Keygen.
+  # At licenses.cluster.integratn.tech, behind authentik (admins only).
+  #
+  # The chart is the Deployment, its SQLite file on local-nvme, a nightly
+  # backup, and its own NetworkPolicies: out to DNS and Keygen's API, in from
+  # nginx-gateway. Beside this file, in license-desk/: the two Secrets, the
+  # route and authentik's filter. The gateway's half of the network path is in
+  # network-policies/nginx-gateway.yaml.
+  #
+  # Chart and image are private on ghcr.io. ArgoCD pulls the chart with
+  # `license-desk-registry-repo` and the kubelet pulls the image with
+  # `license-desk-pull`, both from the 1Password item `license-desk`. No
+  # `oci://` on the URL, for the reason given at specmarshal.
+  #
+  # Not Kargo-tracked: Kargo holds no credential for the private package.
+  # Neither does the gate, so it lists this addon as new and will report a bump
+  # of `defaultVersion` as a chart it cannot render. Its helm keys logins by
+  # host, so a ghcr.io login there would be used for every public chart too, and
+  # an expired token would stop those rendering. Hence no login in bosun-registry.
+  enabled: true
+  namespace: license-desk
+  chartName: license-desk
+  project: platform-services
+  chartRepository: ghcr.io/integratnio/license-desk/charts
+  defaultVersion: 0.1.2
+  additionalResources:
+    type: manifest
+    path: addons/cluster-roles/control-plane/addons/license-desk
   selector:
     matchExpressions:
       - key: cluster_role
@@ -1437,3 +1507,38 @@ kargo-projects:
       # The Kargo CRDs arrive with the kargo app above; do not fail the
       # dry-run while they are still missing on a fresh cluster.
       - SkipDryRunOnMissingResource=true
+
+# CrowdSec: bans addresses that misbehave against the public edge
+# (auth.integratn.tech, through the Cloudflare tunnel and nginx-gateway).
+# Agent reads the gateway's access log from Loki; LAPI keeps the decisions;
+# ban-sync (crowdsec-extras) turns bans into Cloudflare IP Access rules, which
+# block at the edge. Namespace and NetworkPolicies in network-policies/crowdsec.yaml. Control-plane only.
+crowdsec:
+  enabled: true
+  namespace: crowdsec
+  releaseName: crowdsec
+  chartName: crowdsec
+  project: platform-services
+  chartRepository: https://crowdsecurity.github.io/helm-charts
+  defaultVersion: 0.24.3
+  selectorMatchLabels:
+    cluster_role: control-plane
+  additionalResources:
+    type: manifest
+    path: addons/cluster-roles/control-plane/addons/crowdsec-extras
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.target.deletionPolicy
+        - .spec.data[]?.remoteRef.conversionStrategy
+        - .spec.data[]?.remoteRef.decodingStrategy
+        - .spec.data[]?.remoteRef.metadataPolicy
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

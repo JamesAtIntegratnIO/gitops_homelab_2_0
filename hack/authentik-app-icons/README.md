@@ -14,4 +14,5 @@ Sources (2026-11-26): most from homarr-labs/dashboard-icons (`argo-cd`,
 `sonarr`, `radarr`, `bazarr`, `sabnzbd`, `mealie`, `hermes-agent-alt-light`);
 kargo from akuity/kargo `ui/public/kargo-logo-head-only.png`; bosun from
 IntegratnIO/bosun `site/public/favicon.svg`; specmarshal uses the Integratn mark
-(`hack/authentik-theme`). Logos are their projects' trademarks.
+(`hack/authentik-theme`); license-desk is IntegratnIO/license-desk
+`assets/favicon.svg`. Logos are their projects' trademarks.
