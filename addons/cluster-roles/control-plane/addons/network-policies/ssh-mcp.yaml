@@ -1,0 +1,79 @@
+# ssh-mcp (mcp-system/ssh-mcp.yaml): Hermes -> ssh-mcp -> James's servers.
+# Each an ADDITIONAL policy, so mcp-system.yaml and hermes.yaml are untouched.
+#
+#   hermes-agent  --8000-->  ssh-mcp   (hermes egress, mcp-system ingress)
+#   ssh-mcp       --22---->  the eight servers below, nothing else
+#
+# Not the terminal sandbox: it has no route to ssh-mcp and none to port 22,
+# so the only way to a server is through the tools Hermes gates.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ssh-mcp-egress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-agent
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-system
+          podSelector:
+            matchLabels:
+              app: ssh-mcp
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-hermes-to-ssh-mcp
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ssh-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hermes
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hermes-agent
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ssh-mcp-servers-egress
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ssh-mcp
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock: {cidr: 192.168.0.10/32}   # pve
+        - ipBlock: {cidr: 192.168.0.11/32}   # pve2
+        - ipBlock: {cidr: 10.0.0.12/32}      # tower
+        - ipBlock: {cidr: 10.0.3.5/32}       # datacron
+        - ipBlock: {cidr: 10.0.1.31/32}      # pitdroid
+        - ipBlock: {cidr: 10.0.1.139/32}     # codecylinder
+        - ipBlock: {cidr: 192.168.0.58/32}   # gonkdroid
+        - ipBlock: {cidr: 192.168.0.57/32}   # holocron
+      ports:
+        - protocol: TCP
+          port: 22
