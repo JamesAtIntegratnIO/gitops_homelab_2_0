@@ -23,6 +23,12 @@
 # resolves to the gateway VIP, an RFC1918 address the internet rule excludes):
 # Hermes fetches the OIDC discovery document and JWKS from there.
 #
+# The terminal sandbox (hermes-sandbox, 2026-12-28) is a second pod with its
+# own, narrower rules: ingress only from the agent on 2222, egress to DNS, the
+# public internet (443/80, RFC1918 excepted) and the Talos API. It reaches no
+# MCP server, cq, vcluster or the Kubernetes API, so a shell command cannot
+# skip the approval Hermes keeps on its untrusted MCP entries.
+#
 # PodSecurity stays at the cluster default (baseline): the image's s6 /init
 # starts as root to chown /opt/data and then drops to uid 10000; it needs no
 # host access or privilege.
@@ -210,7 +216,8 @@ spec:
           port: 8080
 ---
 # Read-only Talos API (talosctl with the hermes-talos ServiceAccount's
-# os:reader talosconfig, talos-serviceaccount.yaml). Its endpoint is the
+# os:reader talosconfig, talos-serviceaccount.yaml), from the terminal
+# sandbox, where talosctl runs (the agent pod no longer mounts the config). Its endpoint is the
 # `talos` Service in default, whose endpoints are the control-plane nodes'
 # apid on 50000. Node IPs are Cilium entities, never ipBlocks: the control
 # plane is also `kube-apiserver`, the others `remote-node`.
@@ -222,7 +229,7 @@ metadata:
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: hermes-agent
+      app.kubernetes.io/name: hermes-sandbox
   egress:
     - toEntities:
         - kube-apiserver
@@ -257,3 +264,71 @@ spec:
       ports:
         - protocol: TCP
           port: 3000
+---
+# The agent's terminal backend: SSH to hermes-sandbox on 2222.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sandbox-egress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-agent
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hermes-sandbox
+      ports:
+        - protocol: TCP
+          port: 2222
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sandbox-ingress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-sandbox
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hermes-agent
+      ports:
+        - protocol: TCP
+          port: 2222
+---
+# What the agent's local terminal had: git, pip/npm, web APIs. No RFC1918,
+# so no LAN host and no in-cluster Service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sandbox-internet-egress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-sandbox
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80

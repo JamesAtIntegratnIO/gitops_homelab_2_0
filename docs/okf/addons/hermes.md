@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-12-28T20:00:00Z }
+generated: { by: claude-code, at: 2026-12-28T20:15:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -94,8 +94,44 @@ only the network path is in git.
 
 The model is `claude-sonnet-5-5` through the native `anthropic` provider, billed
 per token against the key in 1Password item `hermes-agent` (`homelab` vault,
-fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). The terminal backend is
-`local`: shell commands run inside the pod.[^manifests]
+fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). Since 2026-12-28 the
+terminal backend is `ssh`: shell commands, `execute_code` and the file tools
+run in a separate pod, `hermes-sandbox` (see Terminal sandbox).[^manifests]
+
+# Terminal sandbox
+
+James asked on 2026-12-28 for Hermes's terminal to move out of the agent pod,
+so that the approval he keeps on cluster deletes and pod exec cannot be
+bypassed. The agent pod reaches every MCP server and holds Hermes's keys in
+its environment (Anthropic, API server, arr-mcp, cq), so a local shell could
+call `kubernetes-mcp-ops` directly and skip the `trust: untrusted` prompt.
+
+`hermes-sandbox` (`hermes/hermes-sandbox.yaml`) runs the same image with
+sshd (tag `...-ssh1`) as uid 10000 on port 2222, key-only, no forwarding,
+no TTY. Hermes's config sets `terminal.backend: ssh` with
+`hermes-sandbox.hermes.svc.cluster.local`. What changes for the shell:
+
+- **Network**: ingress only from the agent; egress to DNS, the public
+  internet on 443/80 (RFC1918 excepted) and the Talos API. No MCP server,
+  cq, vcluster or Kubernetes API.
+- **Secrets**: none of the agent's env. Only the read-only talosconfig,
+  which moved here from the agent with `TALOSCONFIG` set through sshd's
+  `SetEnv`.
+- **Approvals still apply**: Hermes checks each command (deny list,
+  dangerous-pattern scan, smart guardian) in the agent before it is sent,
+  and `execute_code` is approved as a whole script, so the sandbox cannot
+  turn them off.
+- **Home**: its own `local-nvme` PVC `hermes-sandbox-home` (10 Gi) at
+  `/opt/data`, not the agent's state. Checkouts made by the old local
+  terminal stay in the agent's volume. It is not in the nightly backup.
+- **Keys**: one ExternalSecret runs two ESO `SSHKey` generators once
+  (`refreshInterval: "0"`) into Secret `hermes-sandbox-ssh`. The agent
+  mounts the client key and a pinned `known_hosts` (read through
+  `/etc/ssh/ssh_config.d/hermes-sandbox.conf`). The sandbox mounts the host
+  key and `authorized_keys`. Deleting the Secret makes a new pair, and
+  Reloader rolls both pods.
+
+What stays soft: the browser (Chromium) still runs in the agent pod.
 
 # Constraints from the image
 
@@ -346,8 +382,9 @@ says when a sync is appropriate. Token: 1Password `argocd-hermes-ops`/`token`
 Hermes runs `talosctl` (built into the image, v1.13.12) with a talosconfig
 that Talos mints for the `talos.dev` ServiceAccount `hermes-talos`
 (`talos-serviceaccount.yaml`): role `os:reader` only, so Talos refuses every
-write. The Secret is mounted `optional` at `/var/run/secrets/talos.dev` with
-`TALOSCONFIG` set. The endpoint is `talos.default:50000` (control-plane apid);
+write. The Secret is mounted `optional` at `/var/run/secrets/talos.dev` in
+the terminal sandbox (the agent pod until 2026-12-28), with `TALOSCONFIG`
+set. The endpoint is `talos.default:50000` (control-plane apid);
 CiliumNetworkPolicy `allow-talos-api-egress` allows it by entity. It needs
 `live-talos-api-access-hermes.yaml` applied to the three control-plane nodes
 by James (`matchbox/talos-machineconfigs/commands.md` step 2b); until then
@@ -438,9 +475,10 @@ included), a multi-arch image and `readOnlyHint` on every read tool.[^arr-mcp][^
 - **Runs on the Pi** beside Hermes, on `local-nvme` (1 Gi, its SQLite audit,
   log and session files). Not Tower NFS: Bazarr's SQLite corrupted there.
 - **The token is in the Hermes pod** (`ARR_MCP_TOKEN`, Secret
-  `hermes-arr-mcp`), because Hermes sends it as a header. Its terminal could
-  read it and call arr-mcp directly, skipping Hermes's approval prompts; the
-  server's own limits (no destructive tier, preview + confirm) still hold.
+  `hermes-arr-mcp`), because Hermes sends it as a header. Until the terminal
+  moved to its own pod (2026-12-28) the terminal could read it and call
+  arr-mcp directly; the server's own limits (no destructive tier, preview +
+  confirm) hold either way.
 - **House rules** are the `media-house-rules` skill: TV max 1080p (replace,
   never delete first), no bulk writes (Tower), OpenSubtitles' 1,000/day
   shared with Jellyfin, the anime-specials numbering gap.
@@ -495,19 +533,18 @@ v0.21.4, with every key checked against v0.23.0's built-in defaults first.[^opti
 - **One-shot runs skip every approval.** `hermes -z` sets
   `HERMES_YOLO_MODE=1` (v0.23.0 `hermes_cli/oneshot.py`), and yolo also skips
   the `trust: untrusted` MCP gate, so a one-shot run can call kubeopsgated and
-  GitHub deletes unprompted. The terminal runs in the same pod as the same uid,
-  so `approvals.deny` blocks `hermes -z`, `--oneshot`, `--yolo`,
+  GitHub deletes unprompted. The terminal sandbox has the `hermes` CLI too
+  (same image) but no API key, config or MCP access, so a nested run there
+  can do nothing; `approvals.deny` still blocks `hermes -z`, `--oneshot`, `--yolo`,
   `HERMES_YOLO_MODE`, `hermes config set` and `approvals.mode`. Deny rules
-  are fnmatch over shell commands and a Python subprocess gets past them, so
-  the real limit is the server's RBAC, which since 2026-12-28 is
-  cluster-admin. Cron and `hermes chat -q` keep the
+  are fnmatch over shell commands and a Python subprocess gets past them. Cron and `hermes chat -q` keep the
   default `deny` for unattended approvals.
 - **Security**: smart approvals with a deny list (`sudo`, piping `curl`/`wget`
   to a shell, `dd` to devices, force-push, `authorized_keys`, `kubectl`), no
   private URLs, secret redaction, no runtime pip installs, internal hosts on the
   website blocklist, agent-written skills scanned, no borrowed external logins,
   no vault CLIs. The guide's `terminal.backend: docker` is impossible in a pod;
-  the pod and its network policy are the sandbox.
+  `hermes-sandbox` over SSH is the equivalent (see Terminal sandbox).
 - **Ops**: sessions are pruned after 90 days, `/dev/shm` is a 1 Gi memory
   volume for Chromium, and a liveness probe on `/health` restarts a wedged
   gateway. `config.yaml` carries `_config_version` (60 on v1.0.8), so Hermes

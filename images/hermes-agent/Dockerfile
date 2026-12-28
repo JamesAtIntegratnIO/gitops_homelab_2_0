@@ -90,5 +90,17 @@ RUN /usr/local/bin/cq --version
 COPY --from=talosctl /talosctl /usr/local/bin/talosctl
 RUN /usr/local/bin/talosctl version --client --short
 
+# sshd for the terminal sandbox (addons/.../hermes/hermes-sandbox.yaml,
+# 2026-12-28): the same image runs a second pod, where Hermes's terminal runs
+# over SSH, so the shell keeps every tool above but none of the agent pod's
+# network access or secrets. The package's own host keys are removed: the
+# sandbox brings its key from a Secret, and the agent container never starts
+# sshd.
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends openssh-server; \
+    rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_*; \
+    /usr/sbin/sshd -V 2>&1 | head -1
+
 # Upstream's ENTRYPOINT (s6-overlay via entrypoint-dispatch.sh), CMD, USER and
 # WORKDIR are inherited unchanged.
