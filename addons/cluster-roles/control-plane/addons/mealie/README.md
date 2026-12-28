@@ -9,7 +9,7 @@ datacron's Postgres (`10.0.3.1`). It is plain manifests.
 |---|---|
 | `deployment.yaml` | the 5Gi `mealie-data` PVC (`config-nfs-client`, `Prune=false`), the Deployment (one replica, `Recreate`) and the Service `mealie.mealie.svc.cluster.local:9000` |
 | `externalsecret.yaml` | `mealie-db`: the `POSTGRES_*` variables, from the 1Password item `mealie-db-connection` |
-| `httproute.yaml` | `mealie.cluster.integratn.tech`, LAN only, **no authentik forward-auth** (it would block API tokens and the mobile apps) |
+| `httproute.yaml` | `mealie.integratn.tech`, from the Cloudflare tunnel, behind Cloudflare Access; and `mealie.cluster.integratn.tech`, LAN only, **no authentik forward-auth** (it would block API tokens and the mobile apps) |
 
 Elsewhere: the namespace and its NetworkPolicies are in
 [`network-policies/mealie.yaml`](../network-policies/mealie.yaml), including the

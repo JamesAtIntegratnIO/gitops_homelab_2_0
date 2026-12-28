@@ -152,3 +152,17 @@ gateways:
               selector:
                 matchLabels:
                   kubernetes.io/metadata.name: authentik
+        # Same, for mealie.integratn.tech (Mealie away from home, behind
+        # Cloudflare Access). One listener per name, so each admits routes
+        # from its own app's namespace only. Plain HTTP: the route must set
+        # X-Forwarded-Proto https itself (mealie/httproute.yaml).
+        - name: tunnel-mealie
+          port: 80
+          protocol: HTTP
+          hostname: mealie.integratn.tech
+          allowedRoutes:
+            namespaces:
+              from: Selector
+              selector:
+                matchLabels:
+                  kubernetes.io/metadata.name: mealie
