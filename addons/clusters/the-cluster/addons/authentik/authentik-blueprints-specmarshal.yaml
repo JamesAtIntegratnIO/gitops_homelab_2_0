@@ -97,8 +97,9 @@ data:
           access_token_validity: minutes=60
           refresh_token_validity: days=30
 
-      # `blank://blank` keeps it off the user portal: the forward-auth
-      # application `specmarshal` is the tile people open.
+      # meta_hide keeps it off the user portal: the forward-auth application
+      # `specmarshal` is the tile people open. (blank://blank no longer hides
+      # anything since 2026.5, and `launch_url` is read-only in a blueprint.)
       - model: authentik_core.application
         identifiers:
           slug: specmarshal-sign-in
@@ -106,7 +107,7 @@ data:
         attrs:
           name: Specmarshal sign-in
           provider: !KeyOf specmarshal-oidc-provider
-          launch_url: blank://blank
+          meta_hide: true
           group: Platform Services
           meta_icon: /static/dist/assets/images/apps/specmarshal.svg
           meta_description: OIDC client the Specmarshal surface signs people in with.
