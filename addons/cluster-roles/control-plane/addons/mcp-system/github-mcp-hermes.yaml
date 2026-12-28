@@ -127,12 +127,16 @@ spec:
           ports:
             - containerPort: 8083
               name: http
+          # CPU limit 1 core, not 300m: on a Pi 4 core, supergateway's short
+          # bursts used up the 30ms-per-100ms quota (~20% of periods throttled
+          # over 7 days, 51% when CPUThrottlingHigh fired 2026-12-28) while
+          # p95 use was only 18m. The request stays small.
           resources:
             requests:
               cpu: 25m
               memory: 128Mi
             limits:
-              cpu: 300m
+              cpu: "1"
               memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false

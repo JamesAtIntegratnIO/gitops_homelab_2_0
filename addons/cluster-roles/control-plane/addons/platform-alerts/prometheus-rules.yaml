@@ -203,6 +203,39 @@ spec:
             summary: "cert-manager certificate metrics are not being scraped"
             description: "No certmanager_certificate_expiration_timestamp_seconds series exists. Certificate expiry monitoring is BLIND. Check the cert-manager ServiceMonitor and the allow-cert-manager NetworkPolicy (ingress from monitoring on port 9402)."
 
+    # ── Secrets (external-secrets -> 1Password Connect) ─────────────────────
+    # 2026-12-16 21:38Z .. 12-19 04:53Z: Connect's TLS certificate (outside
+    # the cluster, 10.0.1.139) expired, the onepassword-store
+    # ClusterSecretStore went NotReady, every app with an ExternalSecret (25)
+    # went Degraded, and nothing alerted for 55 hours because ESO was not
+    # scraped at all. Its ServiceMonitor is enabled in
+    # external-secrets/values.yaml beside this addon.
+    - name: platform.secrets
+      interval: 60s
+      rules:
+        - alert: ClusterSecretStoreNotReady
+          expr: |
+            clustersecretstore_status_condition{condition="Ready", status="False"} == 1
+          for: 10m
+          labels:
+            severity: critical
+            component: external-secrets
+          annotations:
+            summary: "ClusterSecretStore {{ $labels.name }} is not Ready"
+            description: "external-secrets cannot reach or validate its provider for {{ $labels.name }}, so no ExternalSecret using it refreshes and new ones never get a Secret. For onepassword-store that is 1Password Connect at connect.integratn.tech (10.0.1.139, outside the cluster): check its TLS certificate first (`curl -vI https://connect.integratn.tech`), then `kubectl --context admin@the-cluster describe clustersecretstore {{ $labels.name }}`."
+            runbook_url: "https://github.com/jamesatintegratnio/gitops_homelab_2_0/blob/main/docs/okf/platform/secret-management.md"
+
+        - alert: ExternalSecretsMetricsMissing
+          expr: |
+            absent(clustersecretstore_status_condition)
+          for: 30m
+          labels:
+            severity: warning
+            component: external-secrets
+          annotations:
+            summary: "external-secrets metrics are not being scraped"
+            description: "No clustersecretstore_status_condition series exists, so ClusterSecretStoreNotReady cannot fire. Check the external-secrets ServiceMonitor and the allow-external-secrets NetworkPolicy (ingress from monitoring on port 8080)."
+
     # ── Kratix ───────────────────────────────────────────────────────────────
     - name: platform.kratix
       interval: 30s
