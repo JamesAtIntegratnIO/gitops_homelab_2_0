@@ -1,0 +1,141 @@
+# kargo-mcp: Kargo for Hermes Agent through Kargo's own API (images/kargo-mcp).
+#
+# Why not kubernetes-mcp: its resources_create_or_update writes by server-side
+# apply, and a Promotion created that way is stored under the caller's name
+# while Kargo's webhook has renamed it, so the controller never sees it and
+# the Stage blocks (2026-12-28, cert-manager-vcluster). Kargo's API server
+# creates Promotions with a plain create, as the CLI and UI do.
+#
+# Identity: this pod's own ServiceAccount token. The Kargo API verifies it by
+# TokenReview and authorizes every call by SubjectAccessReview against the
+# ClusterRole below, so no secret is involved and nothing else holds this
+# access: not Hermes's pod and not its terminal sandbox.
+#
+# Hermes entry `kargo` (trust full): stage_status, available_freight, promote.
+# promote refuses Freight older than the Stage already has (a downgrade).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kargo-mcp
+  namespace: mcp-system
+---
+# Read Kargo's objects, create Promotions, and the custom `promote` verb on
+# Stages that Kargo checks before it accepts one. No update, patch or delete.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kargo-mcp
+rules:
+  - apiGroups: ["kargo.akuity.io"]
+    resources: ["projects", "stages", "freights", "warehouses", "promotions", "promotiontasks"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["kargo.akuity.io"]
+    resources: ["promotions"]
+    verbs: ["create"]
+  - apiGroups: ["kargo.akuity.io"]
+    resources: ["stages"]
+    verbs: ["promote"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kargo-mcp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kargo-mcp
+subjects:
+  - kind: ServiceAccount
+    name: kargo-mcp
+    namespace: mcp-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kargo-mcp
+  namespace: mcp-system
+  labels:
+    app: kargo-mcp
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kargo-mcp
+  template:
+    metadata:
+      labels:
+        app: kargo-mcp
+    spec:
+      priorityClassName: platform-batch
+      serviceAccountName: kargo-mcp
+      # The token is the credential; the kubelet rotates it and server.py
+      # re-reads it on every call.
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kargo-mcp
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/kargo-mcp:v0.1.0@sha256:7f4d1dbfae5892315ebfea33f58197ce208cbe1f825e53428de9821549bd6a38
+          env:
+            - name: HOME
+              value: /tmp
+            - name: KARGO_API_URL
+              value: http://kargo-api.kargo.svc.cluster.local
+            - name: KARGO_PROJECTS
+              value: addons,promises,workloads
+            - name: MCP_ALLOWED_HOSTS
+              value: "kargo-mcp.mcp-system.svc.cluster.local:8000,kargo-mcp.mcp-system.svc:8000,kargo-mcp:8000"
+          ports:
+            - containerPort: 8000
+              name: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kargo-mcp
+  namespace: mcp-system
+  labels:
+    app: kargo-mcp
+spec:
+  selector:
+    app: kargo-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

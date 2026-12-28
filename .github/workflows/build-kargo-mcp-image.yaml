@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - feat/hermes-kargo-promote
     paths:
       - 'images/kargo-mcp/**'
       - '.github/workflows/build-kargo-mcp-image.yaml'
