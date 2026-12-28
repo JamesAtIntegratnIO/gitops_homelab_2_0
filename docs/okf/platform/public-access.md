@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:35:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:45:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -33,8 +33,20 @@ superusers are refused on Cloudflare traffic). On the LAN the name stays
 
 # Sonarr and Radarr away from home
 
-This repo's side merged 2026-12-27 (#926). Live only once
-IntegratnIO/infrastructure `sites` is applied (not checked here).
+Live since 2026-12-28: #926 here, IntegratnIO/infrastructure `sites`
+applied 2026-12-27 21:23Z, then the sign-in fixes #1065 (the OAuth2 provider
+needs `grant_types` listed: a blueprint-made provider on authentik 2026.8
+starts with none, and Access fails with "Failed to fetch user/group
+information"), #1066 (larger proxy buffers on the auth route: authentik's
+authorize response overflowed nginx's default, giving a Cloudflare 502) and
+#1072. James signed in from outside with a media-management account
+2026-12-28: `/api/v3/config/host` answered 404 and Radarr opened without a
+second sign-in. The `cloudflare-access` blueprint is conditioned on its env
+Secret; if the worker starts first, the blueprint reports "successful" and is
+never re-run, so apply it by hand (`ak apply_blueprint
+mounted/cm-authentik-blueprints-cloudflare-access/15-cloudflare-access-provider.yaml`
+on the worker). Phone apps that use API keys (nzb360, LunaSea) do not work
+from outside, by design.
 `sonarr.integratn.tech` / `radarr.integratn.tech` through the tunnel, straight to the apps' synced Services (never the vcluster gateway,
 whose LAN rule leaves `/api` open to key holders). Cloudflare Access (free
 plan) in front, signing in with authentik as OIDC (client `cloudflare-access`,
