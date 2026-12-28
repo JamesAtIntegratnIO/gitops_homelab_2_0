@@ -1,6 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Hosts outside the cluster: holocron (Mac Studio) and pitdroid (NixOS VM),
-# which push node and GitHub-runner metrics from nix_dots_2's host-metrics
+# Hosts outside the cluster: holocron (Mac Studio) and the NixOS guests
+# pitdroid, datacron, codecylinder (on pve) and gonkdroid (on pve2), which
+# push node and GitHub-runner metrics from nix_dots_2's host-metrics
 # modules; Tower (Unraid), Proxmox and UniFi, scraped by the host-exporters
 # addon. Same severity model as prometheus-rules.yaml (critical pages Matrix,
 # warning goes to the digest, info is never sent).
@@ -36,6 +37,9 @@ spec:
                 label_replace(vector(1), "host", "holocron", "", "")
               or label_replace(vector(1), "host", "pitdroid", "", "")
               or label_replace(vector(1), "host", "tower", "", "")
+              or label_replace(vector(1), "host", "datacron", "", "")
+              or label_replace(vector(1), "host", "codecylinder", "", "")
+              or label_replace(vector(1), "host", "gonkdroid", "", "")
             )
             unless on (host) max by (host) (up{job="host-node"} == 1)
           for: 10m
@@ -46,9 +50,9 @@ spec:
             description: >-
               {{ if eq $labels.host "tower" }}Prometheus cannot scrape node_exporter on Tower (10.0.0.12:9100). Either Tower is down or the "Prometheus Node Exporter" plugin is not installed or not running (Unraid > Apps).{{ else if eq $labels.host "holocron" }}holocron has pushed nothing for 10 minutes. Check `sudo launchctl print system/io.integratn.prometheus-agent` and /var/log/prometheus-agent.log, or the Mac is asleep or off.{{ else }}{{ $labels.host }} has pushed nothing for 10 minutes. Check `systemctl status prometheus prometheus-node-exporter` on it, or the VM is down in Proxmox.{{ end }}
             action_url: >-
-              {{ if eq $labels.host "tower" }}http://10.0.0.12/Apps{{ else if eq $labels.host "pitdroid" }}https://192.168.0.10:8006{{ else }}https://github.com/JamesAtIntegratnIO/nix_dots_2/blob/main/docs/holocron/SERVICES.md#host-metrics-system-daemons{{ end }}
+              {{ if eq $labels.host "tower" }}http://10.0.0.12/Apps{{ else if or (eq $labels.host "pitdroid") (eq $labels.host "datacron") (eq $labels.host "codecylinder") }}https://192.168.0.10:8006{{ else if eq $labels.host "gonkdroid" }}https://192.168.0.11:8006{{ else }}https://github.com/JamesAtIntegratnIO/nix_dots_2/blob/main/docs/holocron/SERVICES.md#host-metrics-system-daemons{{ end }}
             action_title: >-
-              {{ if eq $labels.host "tower" }}Unraid apps{{ else if eq $labels.host "pitdroid" }}Proxmox{{ else }}Runbook{{ end }}
+              {{ if eq $labels.host "tower" }}Unraid apps{{ else if or (eq $labels.host "pitdroid") (eq $labels.host "datacron") (eq $labels.host "codecylinder") }}Proxmox{{ else if eq $labels.host "gonkdroid" }}Proxmox (pve2){{ else }}Runbook{{ end }}
 
         # Per filesystem, real disks only. Excluded: read-only volumes (macOS's
         # sealed system snapshot), boot partitions, the APFS helper volumes
@@ -83,7 +87,7 @@ spec:
             action_url: "https://home.cluster.integratn.tech/hosts#host-{{ $labels.host }}"
             action_title: "Host"
 
-    # ── GitHub self-hosted runners (holocron, pitdroid) ─────────────────────
+    # ── GitHub self-hosted runners (holocron, pitdroid, gonkdroid) ──────────
     - name: hosts.runners
       interval: 60s
       rules:

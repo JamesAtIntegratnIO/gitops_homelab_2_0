@@ -104,17 +104,18 @@ class H(BaseHTTPRequestHandler):
         if q.startswith("topk(4, sum by (namespace) (trivy"): return self.send(vec([({"namespace":"authentik"},88),({"namespace":"monitoring"},61),({"namespace":"ai"},40),({"namespace":"kratix-platform-system"},12)]))
         if "kyverno_policy_results_total" in q: return self.send(vec([] if quiet else [({"policy_name":"require-requests-limits"},14),({"policy_name":"disallow-latest-tag"},2)]))
         # the-cluster card: Talos nodes via job="node-exporter", host cluster kube_* via cluster=""
-        N=[f"talos-{x}" for x in ("xez-xys","4kg-ymz","1jv-u7d")]
+        N=[f"talos-{x}" for x in ("xez-xys","4kg-ymz","1jv-u7d","pi5-1","pi4-1","pi4-2")]
         if 'job="node-exporter"' in q:
-            if "node_filesystem" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(48,52,79))]))
-            if "node_disk_io_time" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(22,31,86))]))
-            if "node_boot_time" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(86400*21.2,86400*21.2,3600*5))]))
-            if "hwmon" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(52,58,71))]))
-            return self.send(vec([({"nodename":n},v) for n,v in zip(N,(38,44,72))]))
-        if q.startswith("count by (node) (kube_pod_info"): return self.send(vec([({"node":n},v) for n,v in zip(N,(54,65,73))]))
+            if "node_filesystem" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(48,52,79,30,22,41))]))
+            if "node_disk_io_time" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(22,31,86,9,14,12))]))
+            if "node_boot_time" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(86400*21.2,86400*21.2,3600*5,86400*51,86400*50,86400*50))]))
+            if "hwmon" in q: return self.send(vec([({"nodename":n},v) for n,v in zip(N,(52,58,71,61,55,57))]))
+            return self.send(vec([({"nodename":n},v) for n,v in zip(N,(38,44,72,18,26,21))]))
+        if q.startswith("count by (node) (kube_pod_info"): return self.send(vec([({"node":n},v) for n,v in zip(N,(54,65,73,12,19,15))]))
         if "resource=\"pods\"" in q or 'resource="pods"' in q: return self.send(vec([({"node":n},110) for n in N]))
         if q.startswith("max by (node) (kube_node_status_condition"): return self.send(vec([({"node":n},0 if (n==N[2] and not quiet and False) else 1) for n in N]))
-        if q.startswith("max by (kubelet_version)"): return self.send(vec([({"kubelet_version":"v1.34.1"},1)]))
+        if q.startswith("max by (node) (kube_node_role"): return self.send(vec([({"node":n},1) for n in N[:3]]))
+        if q.startswith("max by (kubelet_version)"): return self.send(vec([({"kubelet_version":"v1.36.6"},1)]))
         if "kube_pod_container_status_restarts_total" in q and q.startswith("round"): return self.send(vec([({},14)]))
         if q.startswith("count(kube_pod_status_phase"): return self.send(vec([({},192)]))
         if "etcd_server_has_leader" in q: return self.send(vec([({},1)]))
@@ -122,29 +123,29 @@ class H(BaseHTTPRequestHandler):
         if "etcd_server_leader_changes" in q: return self.send(vec([({},37 if not quiet else 2)]))
         if "etcd_mvcc_db_total_size" in q: return self.send(vec([({},84.0)]))
         fresh = MODE=="fresh"
-        H3=["holocron","pitdroid"]
+        H3=["codecylinder","datacron","gonkdroid","holocron","pitdroid"]
         if 'max by (host) (up{job="host-node"})' in q:
             return self.send(vec([({"host":h},1) for h in H3]+[({"host":"tower"},-1)] if not fresh else [({"host":h},-1) for h in H3+["tower"]]))
         if 'job="host-node"' in q and fresh: return self.send(vec([]))
-        if "node_cpu_seconds_total{job" in q: return self.send(vec([({"host":"holocron"},34.2),({"host":"pitdroid"},71.0)]))
-        if "node_memory_MemAvailable_bytes{job" in q: return self.send(vec([({"host":"holocron"},62.0),({"host":"pitdroid"},48.0)]))
-        if "node_boot_time_seconds" in q: return self.send(vec([({"host":"holocron"},86400*12.3),({"host":"pitdroid"},86400*3.1)]))
-        if q.startswith("max by (host, mountpoint) (100"): return self.send(vec([({"host":"holocron","mountpoint":"/System/Volumes/Data"},71.0),({"host":"holocron","mountpoint":"/nix"},71.0),({"host":"pitdroid","mountpoint":"/"},93.5)]))
-        if q.startswith("max by (host, mountpoint) (node_filesystem_avail"): return self.send(vec([({"host":"holocron","mountpoint":"/System/Volumes/Data"},1.1e12),({"host":"holocron","mountpoint":"/nix"},1.1e12),({"host":"pitdroid","mountpoint":"/"},6.2e9)]))
+        if "node_cpu_seconds_total{job" in q: return self.send(vec([({"host":"holocron"},34.2),({"host":"pitdroid"},71.0),({"host":"gonkdroid"},12.0),({"host":"datacron"},9.0),({"host":"codecylinder"},2.0)]))
+        if "node_memory_MemAvailable_bytes{job" in q: return self.send(vec([({"host":"holocron"},62.0),({"host":"pitdroid"},48.0),({"host":"gonkdroid"},31.0),({"host":"datacron"},77.0),({"host":"codecylinder"},24.0)]))
+        if "node_boot_time_seconds" in q: return self.send(vec([({"host":"holocron"},86400*12.3),({"host":"pitdroid"},86400*3.1),({"host":"gonkdroid"},86400*9.0),({"host":"datacron"},86400*20.0),({"host":"codecylinder"},86400*9.4)]))
+        if q.startswith("max by (host, mountpoint) (100"): return self.send(vec([({"host":"holocron","mountpoint":"/System/Volumes/Data"},71.0),({"host":"holocron","mountpoint":"/nix"},71.0),({"host":"pitdroid","mountpoint":"/"},93.5),({"host":"gonkdroid","mountpoint":"/"},38.0),({"host":"gonkdroid","mountpoint":"/var/lib/docker"},52.0),({"host":"datacron","mountpoint":"/"},64.0),({"host":"codecylinder","mountpoint":"/"},21.0)]))
+        if q.startswith("max by (host, mountpoint) (node_filesystem_avail"): return self.send(vec([({"host":"holocron","mountpoint":"/System/Volumes/Data"},1.1e12),({"host":"holocron","mountpoint":"/nix"},1.1e12),({"host":"pitdroid","mountpoint":"/"},6.2e9),({"host":"gonkdroid","mountpoint":"/"},180e9),({"host":"gonkdroid","mountpoint":"/var/lib/docker"},70e9),({"host":"datacron","mountpoint":"/"},36e9),({"host":"codecylinder","mountpoint":"/"},15e9)]))
         if "github_runner" in q:
             if fresh: return self.send(vec([]))
-            R={"holocron":["runwright","specmarshal","specmarshal-2","specmarshal-3","specmarshal-4"],"pitdroid":["runwright","specmarshal","specmarshal-2","specmarshal-3","specmarshal-7","specmarshal-8"]}
+            R={"holocron":["runwright","specmarshal","specmarshal-2","specmarshal-3","specmarshal-4"],"pitdroid":["runwright","specmarshal","specmarshal-2","specmarshal-3","specmarshal-7","specmarshal-8"],"gonkdroid":["specmarshal-9","specmarshal-10","specmarshal-11","specmarshal-12"]}
             if q=="github_runner_up": return self.send(vec([({"host":h,"runner":r},0 if (h,r)==("pitdroid","specmarshal-7") else 1) for h in R for r in R[h]]))
             if q=="github_runner_busy": return self.send(vec([({"host":h,"runner":r},1 if r in ("specmarshal","specmarshal-2") and h=="holocron" else 0) for h in R for r in R[h]]))
-            if q.startswith("sum by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},5)]))
-            if q.startswith("count by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},6)]))
+            if q.startswith("sum by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},5),({"host":"gonkdroid"},4)]))
+            if q.startswith("count by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},6),({"host":"gonkdroid"},4)]))
         if "pve_" in q:
             if fresh: return self.send(vec([]) if not "or vector(0)" in q else vec([({},0)]))
             if q.startswith("min(pve_up"): return self.send(vec([({},1)]))
             if q.startswith('pve_up{id=~"node'): return self.send(vec([({"id":"node/pve"},1)]))
             if "pve_cpu_usage_ratio" in q: return self.send(vec([({"id":"node/pve"},22.0)]))
             if "pve_memory_usage_bytes" in q: return self.send(vec([({"id":"node/pve"},83.0)]))
-            if q.startswith('pve_up{id=~"(qemu|lxc)'): return self.send(vec([({"id":"qemu/100","name":"pitdroid"},1),({"id":"qemu/101","name":"homeassistant"},1),({"id":"lxc/200","name":"old-test"},0),({"id":"qemu/102","name":"onetwo"},0)]))
+            if q.startswith('pve_up{id=~"(qemu|lxc)'): return self.send(vec([({"id":"qemu/100","name":"pitdroid"},1),({"id":"qemu/101","name":"homeassistant"},1),({"id":"lxc/200","name":"old-test"},0),({"id":"qemu/102","name":"onetwo"},0),({"id":"qemu/103","name":"datacron"},1),({"id":"lxc/105","name":"codecylinder"},1),({"id":"qemu/109","name":"beckys-vm"},0)]))
             if q.startswith("pve_onboot_status"): return self.send(vec([({"id":"qemu/100"},1),({"id":"qemu/101"},1),({"id":"qemu/102"},1)]))
             if "pve_disk_usage_bytes" in q: return self.send(vec([({"id":"storage/pve/local"},41.0),({"id":"storage/pve/local-lvm"},91.0)]))
             if q.startswith("count(pve_up{id=~\"(qemu|lxc)/.+\"} == 1)") or "== 1) or vector" in q: return self.send(vec([({},2)]))

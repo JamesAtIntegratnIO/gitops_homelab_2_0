@@ -18,6 +18,7 @@
 {{ $pods := newRequest $q | withParameter "query" `count by (node) (kube_pod_info{cluster=""})` | getResponse }}
 {{ $podCap := newRequest $q | withParameter "query" `max by (node) (kube_node_status_allocatable{cluster="",resource="pods"})` | getResponse }}
 {{ $ready := newRequest $q | withParameter "query" `max by (node) (kube_node_status_condition{cluster="",condition="Ready",status="true"})` | getResponse }}
+{{ $cp := newRequest $q | withParameter "query" `max by (node) (kube_node_role{cluster="",role="control-plane"})` | getResponse }}
 {{ $info := newRequest $q | withParameter "query" `max by (kubelet_version) (kube_node_info{cluster=""})` | getResponse }}
 {{ $restarts := (newRequest $q | withParameter "query" `round(sum(increase(kube_pod_container_status_restarts_total{cluster=""}[24h]))) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
 {{ $podsAll := (newRequest $q | withParameter "query" `count(kube_pod_status_phase{cluster="",phase="Running"} == 1) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
@@ -47,11 +48,11 @@
     </svg>
   </div>
   <div>
-    <div class="hl-kv"><span>CPU requested</span><span>{{ if gt $reqC 66.7 }}<span class="hl-tag bad">Over N+1</span> {{ end }}{{ printf "%.0f" $reqC }}%</span></div>
+    <div class="hl-kv"><span title="CPU that running pods have reserved, out of what the nodes can give">CPU reserved</span><span>{{ if gt $reqC 66.7 }}<span class="hl-tag bad">Can't lose a node</span> {{ end }}{{ printf "%.0f" $reqC }}%</span></div>
     <div class="hl-bar limit"><div class="{{ if gt $reqC 66.7 }}hot{{ else if gt $reqC 55.0 }}warm{{ end }}" style="width:{{ printf "%.0f" $reqC }}%"></div></div>
   </div>
   <div>
-    <div class="hl-kv"><span>Memory requested</span><span>{{ if gt $reqM 66.7 }}<span class="hl-tag bad">Over N+1</span> {{ end }}{{ printf "%.0f" $reqM }}%</span></div>
+    <div class="hl-kv"><span title="Memory that running pods have reserved, out of what the nodes can give">Memory reserved</span><span>{{ if gt $reqM 66.7 }}<span class="hl-tag bad">Can't lose a node</span> {{ end }}{{ printf "%.0f" $reqM }}%</span></div>
     <div class="hl-bar limit"><div class="{{ if gt $reqM 66.7 }}hot{{ else if gt $reqM 55.0 }}warm{{ end }}" style="width:{{ printf "%.0f" $reqM }}%"></div></div>
   </div>
 </div>
@@ -67,10 +68,12 @@
     {{ $up := -1.0 }}{{ range $boot.JSON.Array "data.result" }}{{ if eq (.String "metric.nodename") $n }}{{ $up = .Float "value.1" }}{{ end }}{{ end }}
     {{ $pc := 0 }}{{ range $pods.JSON.Array "data.result" }}{{ if eq (.String "metric.node") $n }}{{ $pc = .Int "value.1" }}{{ end }}{{ end }}
     {{ $cap := 0 }}{{ range $podCap.JSON.Array "data.result" }}{{ if eq (.String "metric.node") $n }}{{ $cap = .Int "value.1" }}{{ end }}{{ end }}
+    {{ $isCp := false }}{{ range $cp.JSON.Array "data.result" }}{{ if eq (.String "metric.node") $n }}{{ $isCp = true }}{{ end }}{{ end }}
     {{ $rd := 1 }}{{ range $ready.JSON.Array "data.result" }}{{ if eq (.String "metric.node") $n }}{{ $rd = .Int "value.1" }}{{ end }}{{ end }}
     <div class="hl-nrow">
-      <span class="hl-ncell-name"><span class="hl-title hl-data">{{ $n }}</span>
+      <span class="hl-ncell-name"><span><span class="hl-title hl-data">{{ $n }}</span>
         {{ if eq $rd 0 }}<span class="hl-tag bad">Not ready</span>{{ else if or (gt $c 85.0) (gt $m 85.0) (gt $t 80.0) }}<span class="hl-tag bad">Hot</span>{{ else if or (gt $c 65.0) (gt $m 70.0) (gt $b 80.0) }}<span class="hl-tag warn">Busy</span>{{ end }}</span>
+        <span class="hl-role">{{ if $isCp }}Control plane{{ else if ne (trimPrefix "talos-pi5" $n) $n }}Pi 5 worker{{ else if ne (trimPrefix "talos-pi4" $n) $n }}Pi 4 worker{{ else }}Worker{{ end }}</span></span>
       <span class="hl-ncell"><div class="hl-bar"><div class="{{ if gt $c 85.0 }}hot{{ else if gt $c 65.0 }}warm{{ end }}" style="width:{{ printf "%.0f" $c }}%"></div></div><span class="hl-num">{{ printf "%.0f" $c }}%</span></span>
       <span class="hl-ncell"><div class="hl-bar"><div class="{{ if gt $m 85.0 }}hot{{ else if gt $m 70.0 }}warm{{ end }}" style="width:{{ printf "%.0f" $m }}%"></div></div><span class="hl-num">{{ printf "%.0f" $m }}%</span></span>
       <span class="hl-num">{{ if lt $v 0.0 }}<span class="color-subdue">–</span>{{ else if gt $v 85.0 }}<span class="hl-tag bad">{{ printf "%.0f" $v }}%</span>{{ else if gt $v 75.0 }}<span class="hl-tag warn">{{ printf "%.0f" $v }}%</span>{{ else }}{{ printf "%.0f" $v }}%{{ end }}</span>
@@ -88,6 +91,6 @@
   <span>Kubernetes <span class="hl-num">{{ range $info.JSON.Array "data.result" }}{{ .String "metric.kubelet_version" }} {{ end }}</span></span>
   <span><span class="hl-num">{{ $podsAll }}</span> pods running</span>
   <span><span class="hl-num">{{ $restarts }}</span> restarts in 24h</span>
-  <span>etcd {{ if not ($etcdLeader.JSON.Exists "data.result.0") }}<span class="color-subdue">not recorded</span>{{ else if eq ($etcdLeader.JSON.Int "data.result.0.value.1") 0 }}<span class="hl-tag bad">No leader</span>{{ else }}fsync p99 <span class="hl-num">{{ if lt $fs 0.0 }}–{{ else }}{{ printf "%.0f" $fs }} ms{{ end }}</span>{{ if gt $fs 150.0 }} <span class="hl-tag warn">Slow disk</span>{{ end }} · <span class="hl-num">{{ $elect }}</span> leader {{ if eq $elect 1 }}change{{ else }}changes{{ end }} in 24h{{ if gt $elect 10 }} <span class="hl-tag warn">Unstable</span>{{ end }} · <span class="hl-num">{{ $db.JSON.Float "data.result.0.value.1" | printf "%.0f" }} MiB</span>{{ end }}</span>
+  <span>Cluster database (etcd) {{ if not ($etcdLeader.JSON.Exists "data.result.0") }}<span class="color-subdue">not recorded</span>{{ else if eq ($etcdLeader.JSON.Int "data.result.0.value.1") 0 }}<span class="hl-tag bad">No leader</span>{{ else }}writes take <span class="hl-num">{{ if lt $fs 0.0 }}–{{ else }}{{ printf "%.0f" $fs }} ms{{ end }}</span>{{ if gt $fs 150.0 }} <span class="hl-tag warn">Slow disk</span>{{ end }} · <span class="hl-num">{{ $elect }}</span> leader {{ if eq $elect 1 }}change{{ else }}changes{{ end }} in 24h{{ if gt $elect 10 }} <span class="hl-tag warn">Unstable</span>{{ end }} · <span class="hl-num">{{ $db.JSON.Float "data.result.0.value.1" | printf "%.0f" }} MiB</span>{{ end }}</span>
 </div>
-<p class="size-h6 color-subdue" style="margin-top:.6rem">The tick on each requested bar is 67%: above it, losing one node leaves pods unschedulable. Normal etcd here is fsync p99 around 55 ms and 0 to 7 leader changes a day; the tags mark a stall, not these disks.</p>
+<p class="size-h6 color-subdue" style="margin-top:.6rem">The tick on each reserved bar is 67%: past it, if one node fails its pods have nowhere to go. On these disks the cluster database normally writes in about 55 ms with 0 to 7 leader changes a day; the tags mark a stall, not normal.</p>
