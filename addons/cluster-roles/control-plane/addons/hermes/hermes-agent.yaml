@@ -125,12 +125,19 @@ data:
       provider: "anthropic"
       default: "claude-sonnet-5-5"
     terminal:
-      # Commands run inside this pod: no Docker socket, no host access. The
-      # optimization guide's hardened profile wants terminal.backend: docker;
-      # a Kubernetes pod has no Docker, so the pod is the sandbox instead:
-      # non-root uid 10000 after init, all capabilities dropped but six, and
-      # egress limited to the public internet (network-policies/hermes.yaml).
-      backend: "local"
+      # Commands, execute_code and the file tools run over SSH in the
+      # hermes-sandbox pod (hermes-sandbox.yaml), not in this one (James,
+      # 2026-12-28). This pod can reach every MCP server and holds Hermes's
+      # keys in its env; a local terminal could call kubernetes-mcp-ops
+      # directly and skip the untrusted-server prompt. The sandbox has neither.
+      # Approval checks still run here, before a command is sent. The key and
+      # the pinned host key are from the hermes-sandbox-ssh Secret; ssh reads
+      # the pin through /etc/ssh/ssh_config.d/hermes-sandbox.conf.
+      backend: "ssh"
+      ssh_host: "hermes-sandbox.hermes.svc.cluster.local"
+      ssh_port: 2222
+      ssh_user: "hermes"
+      ssh_key: "/var/run/secrets/hermes-sandbox/id_ed25519"
 
     # ---- Tuning from OnlyTerp/hermes-optimization-guide (written for
     # v0.21.4), every key checked against v0.23.0's DEFAULT_CONFIG on
@@ -793,12 +800,12 @@ metadata:
     # config.yaml in on every start) and the three skill ConfigMaps (subPath
     # mounts never update in place). Without it a merged config change sat
     # unused until someone ran a rollout restart by hand.
-    configmap.reloader.stakater.com/reload: "hermes-config,hermes-skills,hermes-skill-design,hermes-skill-secrets"
+    configmap.reloader.stakater.com/reload: "hermes-config,hermes-skills,hermes-skill-design,hermes-skill-secrets,hermes-sandbox-sshd"
     # ... and when one of the Secrets read through env changes (the Anthropic
-    # and API-server keys, the arr-mcp token, the cq key). Not hermes-talos:
-    # that is a mounted volume, which updates in place without a restart.
+    # and API-server keys, the arr-mcp token, the cq key), and the sandbox
+    # SSH key pair, which ESO only remakes if its Secret is deleted.
     # A rollout ends any conversation in flight.
-    secret.reloader.stakater.com/reload: "hermes-agent,hermes-arr-mcp,hermes-cq"
+    secret.reloader.stakater.com/reload: "hermes-agent,hermes-arr-mcp,hermes-cq,hermes-sandbox-ssh"
 spec:
   replicas: 1
   strategy:
@@ -927,8 +934,6 @@ spec:
               value: "1"
             # faster-whisper's ctranslate2 threads (cpu_threads=0 defers to
             # this). Keep equal to limits.cpu so it is not throttled.
-            - name: TALOSCONFIG
-              value: /var/run/secrets/talos.dev/config
             - name: OMP_NUM_THREADS
               value: "4"
             # arr-mcp's bearer token, read by mcp_servers.arr's header. Its own
@@ -1002,11 +1007,16 @@ spec:
             # 4Gi limit.
             - name: dshm
               mountPath: /dev/shm
-            # Read-only Talos API (talos-serviceaccount.yaml). Optional: the
-            # Secret only exists once the control-plane nodes allow os:reader
-            # for this namespace.
-            - name: talos
-              mountPath: /var/run/secrets/talos.dev
+            # Client key for the terminal sandbox (hermes-sandbox.yaml).
+            # Root-owned 0444: ssh rejects a group/other-readable key only
+            # when it owns the file itself. Not the host key or
+            # authorized_keys: those are the sandbox's.
+            - name: sandbox-ssh
+              mountPath: /var/run/secrets/hermes-sandbox
+              readOnly: true
+            - name: sandbox-ssh-config
+              mountPath: /etc/ssh/ssh_config.d/hermes-sandbox.conf
+              subPath: client_config
               readOnly: true
             # Cluster skills from git, one subPath per file (see skills.yaml
             # for why not a plain ConfigMap mount).
@@ -1096,11 +1106,18 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Gi
-        - name: talos
+        - name: sandbox-ssh
           secret:
-            secretName: hermes-talos
-            optional: true
+            secretName: hermes-sandbox-ssh
             defaultMode: 0444
+            items:
+              - key: id_ed25519
+                path: id_ed25519
+              - key: known_hosts
+                path: known_hosts
+        - name: sandbox-ssh-config
+          configMap:
+            name: hermes-sandbox-sshd
         - name: data
           persistentVolumeClaim:
             claimName: hermes-data
