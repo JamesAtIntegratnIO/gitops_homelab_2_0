@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-12-28T20:30:00Z }
+generated: { by: claude-code, at: 2026-12-28T21:00:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -268,8 +268,16 @@ re-verify a Stage or refresh a Warehouse by annotation, but must not create a
 Promotion: kubeops writes by server-side apply, Kargo's defaulting webhook
 always rewrites a new Promotion's name, and the object is stored under the URL
 name, so the controller never finds it and the Stage blocks behind it
-(2026-12-28, cert-manager-vcluster). Re-promotion needs a plain create (Kargo's
-API or `kargo promote`); until Hermes has one, it hands James the command. They are adapted from the
+(2026-12-28, cert-manager-vcluster). Re-promotion goes through the `kargo` MCP
+server instead: kargo-mcp (`mcp-system`, our image `images/kargo-mcp`) calls
+Kargo's own API, which creates a Promotion the way `kargo promote` does. It has
+three tools, `stage_status`, `available_freight` and `promote`, under one
+`trust: full` entry. `promote` refuses Freight older than the Stage already
+has, so a downgrade still goes to James. Its credential is its own
+ServiceAccount token, which Kargo checks by TokenReview, and ClusterRole
+`kargo-mcp` limits it to reading Kargo objects, creating Promotions and the
+`promote` verb on Stages. It lives only in that pod, not in Hermes or the
+terminal sandbox. They are adapted from the
 repo's `.claude/skills/cluster-triage` and [known issues](../cluster/known-issues.md).[^skills]
 
 **Design system** (`integratn-design`, 2026-11-08). James rejected Hermes's

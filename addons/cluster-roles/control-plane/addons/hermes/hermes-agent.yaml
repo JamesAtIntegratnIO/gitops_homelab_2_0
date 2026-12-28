@@ -727,6 +727,25 @@ data:
             - "ssh_run"
           resources: false
           prompts: false
+      # Kargo through its own API (mcp-system/kargo-mcp.yaml, our image,
+      # images/kargo-mcp). The only way Hermes creates a Promotion: kubeops'
+      # resources_create_or_update is server-side apply, and a Promotion
+      # written that way is orphaned (2026-12-28). Trust full, like the other
+      # undoable changes James lets run unattended; promote refuses an older
+      # Freight than the Stage has, so a downgrade still goes to James. The
+      # credential is kargo-mcp's own ServiceAccount token, in its pod only.
+      # Skill: kargo-health.
+      kargo:
+        url: "http://kargo-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "full"
+        timeout: 60
+        tools:
+          include:
+            - "stage_status"
+            - "available_freight"
+            - "promote"
+          resources: false
+          prompts: false
     # ---- Features, 2026-11-07. Only free ones that need no key beyond
     # Anthropic and send nothing to Nous. Already on by default in v0.23.0 and
     # left alone: memory and user profile, skills, session_search, cron (the

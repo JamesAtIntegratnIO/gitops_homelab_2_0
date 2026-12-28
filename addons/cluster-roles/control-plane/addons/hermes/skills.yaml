@@ -738,7 +738,7 @@ data:
     ---
     name: kargo-health
     description: "Use for Kargo promotion and version-pin health."
-    version: 1.2.0
+    version: 1.3.0
     author: James (gitops_homelab_2_0)
     platforms: [linux]
     metadata:
@@ -801,8 +801,10 @@ data:
 
     ## Remedies
 
-    `mcp__kubeops__resources_create_or_update` applies these without asking,
-    in Kargo's project namespaces `addons`, `promises` and `workloads`. Say first, in one line,
+    These run without asking, in Kargo's project namespaces `addons`,
+    `promises` and `workloads`: abort, re-verify and refresh are annotations
+    through `mcp__kubeops__resources_create_or_update`; re-promote goes
+    through `mcp__kargo__promote`. Say first, in one line,
     which Stage or Promotion, what is wrong and which remedy fits; then make
     the call. Re-read the object right before you act: if it has moved on,
     stop.
@@ -819,16 +821,21 @@ data:
     - **Refresh** a Warehouse so it polls now: annotation
       `kargo.akuity.io/refresh: "<now, RFC3339>"`. This does not re-run a
       Promotion.
-    - **Re-promote: not through kubeops.** Never create a Promotion with
-      `resources_create_or_update`. It writes by server-side apply (a PATCH
-      to a name you choose), Kargo's defaulting webhook always rewrites a new
-      Promotion's name to `<stage>.<ulid>.<freight[:7]>`, and the API server
-      stores the object under the URL name anyway, so the controller never
+    - **Re-promote** a Stage stopped by a terminal Promotion (a transient
+      error, a closed PR): `mcp__kargo__stage_status` shows the last
+      Promotion and its Freight; `mcp__kargo__promote` with that same Freight
+      creates a new Promotion through Kargo's own API, as `kargo promote`
+      does. Re-promote the Freight the Stage last tried. `promote` refuses an
+      older Freight than the Stage already has (a downgrade): report that to
+      James with `kargo promote --project <ns> --stage <stage> --freight
+      <freight>` instead. `mcp__kargo__available_freight` lists what a Stage
+      may take, newest first.
+    - **Never create a Promotion with kubeops.** `resources_create_or_update`
+      writes by server-side apply (a PATCH to a name you choose); Kargo's
+      webhook renames a new Promotion to `<stage>.<ulid>.<freight[:7]>`, but
+      the API server stores it under the URL name, so the controller never
       finds it and the Stage blocks behind it (2026-12-28,
-      cert-manager-vcluster). Until Hermes has a Kargo API path for this,
-      report the Stage and the exact Freight (the one the Stage last tried,
-      never an older one: that would be a downgrade) and hand James
-      `kargo promote --project <ns> --stage <stage> --freight <freight>`.
+      cert-manager-vcluster).
 
     Never delete a Promotion, Stage, Freight or Warehouse; you cannot, and a
     gap in history hides what happened. Config fixes (a pin layout, a
