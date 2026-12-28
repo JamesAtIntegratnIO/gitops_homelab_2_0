@@ -1,21 +1,24 @@
-# Read-only kubernetes-mcp-server INSIDE vcluster-media, for Hermes Agent
-# only. The host's kubernetes-mcp sees just the synced pods
-# (<pod>-x-media-x-vcluster-media); this one sees the vcluster's own API:
-# Deployments, PVCs, ConfigMaps, events and its ArgoCD Applications in ns
-# media and argocd.
+# Hermes Agent's kubernetes-mcp-server INSIDE vcluster-media. The host's
+# kubernetes-mcp sees just the synced pods (<pod>-x-media-x-vcluster-media);
+# this one works on the vcluster's own API: Deployments, PVCs, ConfigMaps,
+# events and its ArgoCD Applications in ns media and argocd.
 #
-# Why inside the vcluster rather than a host pod with a kubeconfig: the only
-# kubeconfig the host has (vc-vcluster-media) is cluster-admin. Here the pod's
-# in-cluster ServiceAccount token is a vcluster token, bound to the built-in
-# `view` ClusterRole (no Secrets) plus read on ArgoCD's CRDs, and nothing
-# carries a credential across the boundary.
+# Access: the same as a Claude thread's admin@media-cluster kubeconfig
+# (James, 2026-12-28: "hermes should have all the permissions on the cluster
+# that you have"). The pod's in-cluster ServiceAccount token is a vcluster
+# token bound to the vcluster's cluster-admin, so nothing carries a
+# credential across the boundary and nothing here touches the host.
 #
-# Read-only three times: RBAC below, `read_only = true`, and Secrets denied in
-# the server config. Hermes reaches it on the synced Service
+# Still bounded: Secret values are denied in the server config (a Claude
+# thread doesn't read them either), enabled_tools has no helm or pods_run,
+# and Hermes's config splits the tools: `kubemedia` (reads, create/update,
+# scale, pod delete) runs without asking; `kubemediagated`
+# (resources_delete, pods_exec) waits for James on each call. Hermes reaches
+# it on the synced Service
 # kubernetes-mcp-x-media-x-vcluster-media.vcluster-media.svc:8080 (ingress
 # allow-hermes-kubernetes-mcp-ingress in network-policies/vcluster-media.yaml,
 # egress allow-vcluster-media-mcp-egress in network-policies/hermes.yaml). No
-# HTTPRoute.
+# HTTPRoute, so no other client can reach it.
 #
 # The image line is a Kargo pin (target kubernetes-mcp, key
 # extraObjects.0.spec.template.spec.containers.0.image): keep the Deployment
@@ -42,8 +45,12 @@ extraObjects:
         metadata:
           labels:
             app.kubernetes.io/name: kubernetes-mcp
+          annotations:
+            # Nothing reloads this pod when its ConfigMap changes (no Reloader
+            # in the vcluster): bump this after editing the config below.
+            config-revision: "2"
         spec:
-          serviceAccountName: kubernetes-mcp-viewer
+          serviceAccountName: kubernetes-mcp-admin
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -102,10 +109,26 @@ extraObjects:
     data:
       config.toml: |
         port = "8080"
-        read_only = true
+        read_only = false
         stateless = true
         cluster_provider_strategy = "disabled"
-        toolsets = ["core", "config"]
+        toolsets = ["core"]
+        enabled_tools = [
+          "events_list",
+          "namespaces_list",
+          "pods_get",
+          "pods_list",
+          "pods_list_in_namespace",
+          "pods_log",
+          "pods_top",
+          "resources_get",
+          "resources_list",
+          "resources_create_or_update",
+          "resources_scale",
+          "pods_delete",
+          "resources_delete",
+          "pods_exec",
+        ]
 
         [[denied_resources]]
         group = ""
@@ -130,41 +153,19 @@ extraObjects:
   - apiVersion: v1
     kind: ServiceAccount
     metadata:
-      name: kubernetes-mcp-viewer
+      name: kubernetes-mcp-admin
       namespace: media
-  # `view` has no Secrets and no RBAC objects. Nodes in a vcluster are
-  # placeholders, so they are not worth a grant.
+  # The vcluster's cluster-admin, as admin@media-cluster has. This replaced
+  # the `view` + ArgoCD-read bindings on 2026-12-28.
   - apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
-      name: kubernetes-mcp-viewer
+      name: kubernetes-mcp-admin
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: ClusterRole
-      name: view
+      name: cluster-admin
     subjects:
       - kind: ServiceAccount
-        name: kubernetes-mcp-viewer
-        namespace: media
-  # ArgoCD's CRDs carry no aggregate-to-view label, so `view` cannot see the
-  # vcluster's Applications.
-  - apiVersion: rbac.authorization.k8s.io/v1
-    kind: ClusterRole
-    metadata:
-      name: kubernetes-mcp-argocd-viewer
-    rules:
-      - apiGroups: ["argoproj.io"]
-        resources: ["applications", "applicationsets", "appprojects"]
-        verbs: ["get", "list", "watch"]
-  - apiVersion: rbac.authorization.k8s.io/v1
-    kind: ClusterRoleBinding
-    metadata:
-      name: kubernetes-mcp-argocd-viewer
-    roleRef:
-      apiGroup: rbac.authorization.k8s.io
-      kind: ClusterRole
-      name: kubernetes-mcp-argocd-viewer
-    subjects:
-      - kind: ServiceAccount
-        name: kubernetes-mcp-viewer
+        name: kubernetes-mcp-admin
         namespace: media
