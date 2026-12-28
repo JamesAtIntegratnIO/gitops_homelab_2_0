@@ -1,44 +1,33 @@
-# kubernetes-mcp-ops: a second kubernetes-mcp-server, used only by Hermes
-# (ns hermes), that can take a few operational actions on the-cluster.
+# kubernetes-mcp-ops: Hermes's own kubernetes-mcp-server on the-cluster, with
+# the same cluster access a Claude thread has through James's admin
+# kubeconfig. James, 2026-12-28: "hermes should have all the permissions on
+# the cluster that you have".
 #
-# Why a second instance: kubernetes-mcp stays read-only for every other client
-# (it sits behind the gateway). This one has no HTTPRoute; the only ingress is
-# allow-hermes-ingress (network-policies/mcp-system.yaml).
+# Why a second instance: kubernetes-mcp stays read-only and view-scoped for
+# every other client (it sits behind the gateway). This one has no HTTPRoute;
+# the only ingress is allow-hermes-ingress (network-policies/mcp-system.yaml),
+# so only the hermes-agent pod can call it.
 #
-# What it can do is bounded three times:
-#   1. RBAC (below): read like kubernetes-mcp-viewer, plus delete pods, patch
-#      nodes (cordon/uncordon) and patch Deployments/StatefulSets/DaemonSets
-#      (rollout restart). In the Kargo project namespaces only (addons,
-#      promises, workloads): create/patch Promotions, patch + promote Stages,
-#      patch Warehouses -- the abort, re-verify, refresh and re-promote
-#      remedies. In namespace kyverno only: patch Jobs. In namespace argocd
-#      only: patch Applications. No Secrets, no RBAC, no create/delete of
-#      workloads, no namespaces.
-#   2. enabled_tools: only pods_delete and resources_create_or_update are
-#      exposed. No exec, no pods_run, no resources_delete, no helm.
-#   3. Hermes calls it with trust: untrusted, and neither tool declares
-#      readOnlyHint, so every call waits for James's approval.
+# What bounds it now:
+#   1. RBAC: cluster-admin (below), like admin@the-cluster.
+#   2. Secret VALUES are hidden from every tool (denied_resources). A Claude
+#      thread never reads them either; it checks ExternalSecret status.
+#   3. enabled_tools: reads, server-side apply, scale, pod delete, resource
+#      delete and pod exec. No helm, no pods_run, no config toolset.
+#   4. Hermes's config splits the tools across three entries on this one URL
+#      (hermes/hermes-agent.yaml): `kubernetes` (reads) and `kubeops`
+#      (create/update, scale, pod delete) run without asking;
+#      `kubeopsgated` (resources_delete, pods_exec) is trust: untrusted, so
+#      each call waits for James, because neither can be undone.
+#   5. The skills: config changes still go through git (gitops-fix); a live
+#      change is for operations, orphans and emergencies, and says so.
+#      ArgoCD self-heal reverts live edits to anything it manages.
 #
 # resources_create_or_update is server-side apply (field manager
-# kubernetes-mcp-server, force), so a partial manifest is enough:
-#   cordon    {apiVersion: v1, kind: Node, metadata: {name}, spec: {unschedulable: true}}
-#   uncordon  same with unschedulable: false
-#   restart   {apiVersion: apps/v1, kind: Deployment, metadata: {name, namespace},
-#              spec: {template: {metadata: {annotations:
-#              {kubectl.kubernetes.io/restartedAt: <RFC3339>}}}}}
-#   terminate a stuck ArgoCD operation (what `argocd app terminate-op` does:
-#              the application controller acts on phase Terminating)
-#             {apiVersion: argoproj.io/v1alpha1, kind: Application,
-#              metadata: {name, namespace: argocd},
-#              status: {operationState: {phase: Terminating}}}
-#   fail a stuck Job (a Job whose pod can never start, for example
-#              ImagePullBackOff, never fails by itself and blocks its
-#              CronJob under concurrencyPolicy Forbid; a deadline makes the
-#              Job controller fail it and delete its pods)
-#             {apiVersion: batch/v1, kind: Job, metadata: {name, namespace: kyverno},
-#              spec: {activeDeadlineSeconds: 1}}
-# Config changes still go through git (gitops-fix); ArgoCD self-heal reverts
-# anything else.
+# kubernetes-mcp-server, force), so a partial manifest is enough. Recipes
+# (cordon, rollout restart, terminate an ArgoCD operation, fail a stuck Job,
+# Kargo abort/re-verify/refresh/re-promote) are in the cluster-remediate and
+# kargo-health skills.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -54,7 +43,25 @@ data:
     stateless = true
     cluster_provider_strategy = "disabled"
     toolsets = ["core"]
-    enabled_tools = ["pods_delete", "resources_create_or_update"]
+    enabled_tools = [
+      "events_list",
+      "namespaces_list",
+      "nodes_log",
+      "nodes_stats_summary",
+      "nodes_top",
+      "pods_get",
+      "pods_list",
+      "pods_list_in_namespace",
+      "pods_log",
+      "pods_top",
+      "resources_get",
+      "resources_list",
+      "resources_create_or_update",
+      "resources_scale",
+      "pods_delete",
+      "resources_delete",
+      "pods_exec",
+    ]
 
     [[denied_resources]]
     group = ""
@@ -69,198 +76,19 @@ metadata:
   labels:
     app: kubernetes-mcp-ops
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: kubernetes-mcp-ops
-  labels:
-    app: kubernetes-mcp-ops
-rules:
-  # Delete a stuck pod (its controller recreates it). Synced vcluster-media
-  # pods live on the host as <pod>-x-<ns>-x-vcluster-media in ns vcluster-media.
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["delete"]
-  # Cordon / uncordon (spec.unschedulable) through server-side apply.
-  - apiGroups: [""]
-    resources: ["nodes"]
-    verbs: ["patch"]
-  # Rollout restart (pod template annotation) through server-side apply.
-  - apiGroups: ["apps"]
-    resources: ["deployments", "statefulsets", "daemonsets"]
-    verbs: ["patch"]
----
-# Read access, same as the read-only server, so the server can resolve and
-# return what it changed.
+# The same access as admin@the-cluster. This replaces the narrow
+# kubernetes-mcp-ops ClusterRole and the per-namespace Kargo, ArgoCD and
+# Kyverno roles it had until 2026-12-28.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: kubernetes-mcp-ops-viewer
+  name: kubernetes-mcp-ops-cluster-admin
   labels:
     app: kubernetes-mcp-ops
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: kubernetes-mcp-viewer
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: kubernetes-mcp-ops
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: kubernetes-mcp-ops
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-# Kargo remedies, only in its three project namespaces (the kargo-health
-# skill has the exact manifests):
-#   abort       annotate Promotion kargo.akuity.io/abort={"action":"terminate"}
-#   re-verify   annotate Stage kargo.akuity.io/reverify={"id":"<id>"}
-#   refresh     annotate Warehouse kargo.akuity.io/refresh=<RFC3339>
-#   re-promote  create a Promotion {stage, freight}; Kargo's webhook also
-#               demands the custom `promote` verb on the Stage.
-# Server-side apply creates an object through PATCH, which needs `create` as
-# well. No delete: a Promotion is never removed, only aborted.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: kubernetes-mcp-ops-kargo
-  labels:
-    app: kubernetes-mcp-ops
-rules:
-  - apiGroups: ["kargo.akuity.io"]
-    resources: ["promotions"]
-    verbs: ["create", "patch"]
-  - apiGroups: ["kargo.akuity.io"]
-    resources: ["stages"]
-    verbs: ["patch", "promote"]
-  - apiGroups: ["kargo.akuity.io"]
-    resources: ["warehouses"]
-    verbs: ["patch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: kubernetes-mcp-ops-kargo
-  namespace: addons
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: kubernetes-mcp-ops-kargo
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: kubernetes-mcp-ops-kargo
-  namespace: promises
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: kubernetes-mcp-ops-kargo
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: kubernetes-mcp-ops-kargo
-  namespace: workloads
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: kubernetes-mcp-ops-kargo
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-# Terminate a stuck ArgoCD operation: patch an Application's status in the
-# argocd namespace. The Application CRD has no status subresource, so a
-# server-side apply of status.operationState.phase reaches it, which is what
-# the ArgoCD API's own terminate call does. The verb cannot be limited to
-# status: `patch` on applications also covers spec, so the guards are the
-# approval prompt and the ApplicationSet controller, which reverts spec drift.
-# Reads (get/list) come from kubernetes-mcp-viewer.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: kubernetes-mcp-ops-argocd
-  namespace: argocd
-  labels:
-    app: kubernetes-mcp-ops
-rules:
-  - apiGroups: ["argoproj.io"]
-    resources: ["applications"]
-    verbs: ["patch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: kubernetes-mcp-ops-argocd
-  namespace: argocd
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: kubernetes-mcp-ops-argocd
-subjects:
-  - kind: ServiceAccount
-    name: kubernetes-mcp-ops
-    namespace: mcp-system
----
-# Fail a stuck Job in kyverno: its cleanup and report hooks can wedge on an
-# image that cannot be pulled, and a Job that never finishes blocks its
-# CronJob (concurrencyPolicy Forbid) and the ArgoCD hook waiting on it. Setting
-# spec.activeDeadlineSeconds makes the Job controller fail it and delete its
-# pods, which unblocks the CronJob. The failed Job object stays until the
-# cleanup-failed-jobs ClusterCleanupPolicy removes it, 24h after creation. No
-# delete verb: nothing here removes an object.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: kubernetes-mcp-ops-kyverno-jobs
-  namespace: kyverno
-  labels:
-    app: kubernetes-mcp-ops
-rules:
-  - apiGroups: ["batch"]
-    resources: ["jobs"]
-    verbs: ["patch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: kubernetes-mcp-ops-kyverno-jobs
-  namespace: kyverno
-  labels:
-    app: kubernetes-mcp-ops
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: kubernetes-mcp-ops-kyverno-jobs
+  name: cluster-admin
 subjects:
   - kind: ServiceAccount
     name: kubernetes-mcp-ops

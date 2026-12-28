@@ -189,7 +189,7 @@ allows.[^manifests][^mcp-doc]
 
 | Server | Scope | Tools enabled |
 |---|---|---|
-| `kubernetes` | `read_only=true`, ClusterRole `kubernetes-mcp-viewer` (no secrets) | 12 list/get/log/top tools |
+| `kubernetes` | Hermes's own `kubernetes-mcp-ops`, cluster-admin, Secret values hidden (since 2026-12-28) | 12 list/get/log/top tools |
 | `grafana` | `--disable-write` | 18: Prometheus and Loki queries and labels, alert rules and silences, datasources, dashboard search and summaries |
 | `argocd` | `MCP_READ_ONLY=true`, account `mcp-readonly` | 6: applications, resource trees, events, workload logs |
 
@@ -201,8 +201,8 @@ checks, which have nobody to approve it. kubernetes and kubemedia followed on
 2026-12-28: after kubernetes-mcp v0.2.0 (#973) a non-interactive
 `hermes chat` was refused `resources_list` ("did not approve running MCP tool
 ... on untrusted server") and the kargo-health skill stopped at its first read.
-Both run `read_only=true` with a view-only ClusterRole, so the server keeps
-them read-only. Each server has a `tools.include` list, so a tool added in a server
+Their include lists hold only reads; since the same day the servers behind
+them are cluster-admin (see Live operational fixes). Each server has a `tools.include` list, so a tool added in a server
 upgrade stays off until it is named in git. The shared `github-mcp` is not
 used; GitHub goes through Hermes's own server (see GitOps fixes). The `*.cluster.integratn.tech` website
 blocklist and `allow_private_urls` apply only to the web and browser tools, not to
@@ -262,9 +262,8 @@ series, then Stage/Promotion/Freight objects, then orphaned
 `kargo/promotion/*` PRs; remedies are reported for James) and
 `talos-node-health` (conditions, versions, cross-node disk-latency
 comparison, scrape gaps; no talosctl, so Talos-layer checks are named for
-James). For kargo-health the `kubernetes-mcp-viewer` ClusterRole reads
-`kargo.akuity.io` projects, projectconfigs, warehouses, stages, freights and
-promotions. They are adapted from the
+James). kargo-health reads `kargo.akuity.io` objects through Hermes's
+cluster-admin `kubernetes` server. They are adapted from the
 repo's `.claude/skills/cluster-triage` and [known issues](../cluster/known-issues.md).[^skills]
 
 **Design system** (`integratn-design`, 2026-11-08). James rejected Hermes's
@@ -341,20 +340,33 @@ Nothing secret goes in regardless.
 
 # Live operational fixes
 
-Hermes can act on the cluster, not only diagnose it, through a second
-kubernetes-mcp-server, `kubernetes-mcp-ops` in `mcp-system` (Hermes's
-`mcp_servers.kubeops`, added 2026-11-08). It exposes only `pods_delete` and
-`resources_create_or_update` (server-side apply), and its ClusterRole
-`kubernetes-mcp-ops` allows only pod delete, node patch (cordon/uncordon) and
-Deployment/StatefulSet/DaemonSet patch (rollout restart); Secrets are denied
-in the server config. Hermes calls it `trust: untrusted` and neither tool
-declares `readOnlyHint`, so every write waits for James's approval in the
-webapp. The `cluster-remediate` skill holds the rules (operational actions
-only, config goes through gitops-fix, one node cordoned at a time, always
-uncordon, never Tower) and the stale-NFS playbook (cordon -> delete ->
-verify on another node -> uncordon). Node patch also permits labels and
-taints and workload patch permits any template change: the approval prompt
-and ArgoCD self-heal are the guards there.
+Hermes has the same cluster access as a Claude thread's admin kubeconfig
+(James, 2026-12-28: "hermes should have all the permissions on the cluster
+that you have"). Its own kubernetes-mcp-server, `kubernetes-mcp-ops` in
+`mcp-system` (no HTTPRoute, only namespace `hermes` may connect), is bound to
+`cluster-admin`; Secret values are denied in the server config, since a
+Claude thread doesn't read them either. Hermes's config puts its tools on
+three entries with the same URL:
+
+| Entry | Tools | Asks James? |
+|---|---|---|
+| `kubernetes` | 12 reads | no |
+| `kubeops` | `resources_create_or_update` (server-side apply, any object), `resources_scale`, `pods_delete` | no (`trust: full`) |
+| `kubeopsgated` | `resources_delete`, `pods_exec` | every call (`trust: untrusted`); refused in unattended runs |
+
+James chose that split on 2026-12-28: everything git or ArgoCD can put back
+runs unattended, deletes and exec wait for him. The `cluster-remediate`
+skill (2.0.0) keeps config changes in git (gitops-fix), allows live writes
+for operations, orphans and emergencies (and says so), and forbids live
+changes to RBAC, CRDs, Namespaces, PVs/PVCs, Kyverno policies and
+`kube-system`. Until 2026-12-28 the server's RBAC allowed only pod delete,
+cordon, rollout restart and the Kargo, ArgoCD and Kyverno-Job remedies.
+
+The approval on `kubeopsgated` holds because Hermes's terminal runs in its
+own pod, `hermes-sandbox` (#1124, James asked for it before this change),
+which has no network path to the MCP servers. Before that, a shell command
+could call the cluster-admin server directly. The browser (Chromium) still
+runs in the agent pod.
 
 ArgoCD syncs go through a third server, `argocd-mcp-ops` (Hermes's
 `mcp_servers.argocdops`, 2026-11-08): mcp-for-argocd with writes on, but its
@@ -459,14 +471,15 @@ halves).[^github-mcp][^skills]
 
 The host's kubernetes-mcp sees vcluster-media only as synced pods
 (`<pod>-x-media-x-vcluster-media`). Hermes's `kubemedia` server is a second
-read-only kubernetes-mcp-server running **inside** the vcluster (added
-2026-11-08), deployed by the vcluster's own ArgoCD from
+kubernetes-mcp-server running **inside** the vcluster (added 2026-11-08),
+deployed by the vcluster's own ArgoCD from
 `workloads/vcluster-media/addons/kubernetes-mcp`, so its in-cluster
-ServiceAccount token is a vcluster token. It is bound to the built-in `view`
-ClusterRole plus get/list/watch on ArgoCD's `applications`, `applicationsets`
-and `appprojects`; Secrets are also denied in the server config. The only
-kubeconfig the host holds for the vcluster (`vc-vcluster-media`) is
-cluster-admin, which is why nothing crosses the boundary instead. Hermes calls
+ServiceAccount token is a vcluster token. Since 2026-12-28 it is bound to the
+vcluster's `cluster-admin` (like `admin@media-cluster`), Secret values denied
+in the server config, with the same split as the host: `kubemedia` (reads,
+apply, scale, pod delete) unattended, `kubemediagated` (`resources_delete`,
+`pods_exec`) asks. The only kubeconfig the host holds for the vcluster
+(`vc-vcluster-media`) is also cluster-admin, but it never leaves the host: the server uses its own in-vcluster token. Hermes calls
 the synced Service `kubernetes-mcp-x-media-x-vcluster-media.vcluster-media:8080`
 (egress `allow-vcluster-media-mcp-egress`, ingress
 `allow-hermes-kubernetes-mcp-ingress`). Its image is on the `kubernetes-mcp`
@@ -556,8 +569,8 @@ v0.21.4, with every key checked against v0.23.0's built-in defaults first.[^opti
   `auto` (1-hour cache for chats, 5-minute for cron, API and subagents).
 - **One-shot runs skip every approval.** `hermes -z` sets
   `HERMES_YOLO_MODE=1` (v0.23.0 `hermes_cli/oneshot.py`), and yolo also skips
-  the `trust: untrusted` MCP gate, so a one-shot run can call kubeops and
-  GitHub writes unprompted. The terminal sandbox has the `hermes` CLI too
+  the `trust: untrusted` MCP gate, so a one-shot run can call kubeopsgated and
+  GitHub deletes unprompted. The terminal sandbox has the `hermes` CLI too
   (same image) but no API key, config or MCP access, so a nested run there
   can do nothing; `approvals.deny` still blocks `hermes -z`, `--oneshot`, `--yolo`,
   `HERMES_YOLO_MODE`, `hermes config set` and `approvals.mode`. Deny rules
