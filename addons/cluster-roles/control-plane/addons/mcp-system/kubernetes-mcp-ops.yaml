@@ -127,10 +127,12 @@ subjects:
 #   abort       annotate Promotion kargo.akuity.io/abort={"action":"terminate"}
 #   re-verify   annotate Stage kargo.akuity.io/reverify={"id":"<id>"}
 #   refresh     annotate Warehouse kargo.akuity.io/refresh=<RFC3339>
-#   re-promote  create a Promotion {stage, freight}; Kargo's webhook also
-#               demands the custom `promote` verb on the Stage.
-# Server-side apply creates an object through PATCH, which needs `create` as
-# well. No delete: a Promotion is never removed, only aborted.
+# No re-promote, and so no `create` on promotions and no `promote` on
+# stages: this server writes by server-side apply, and Kargo's webhook
+# rewrites a new Promotion's name, which leaves an object stored under the
+# URL name that the controller can never find (2026-12-28, the Stage stayed
+# blocked behind it). Promotions are created by Kargo or `kargo promote`.
+# No delete: a Promotion is never removed, only aborted.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -140,10 +142,10 @@ metadata:
 rules:
   - apiGroups: ["kargo.akuity.io"]
     resources: ["promotions"]
-    verbs: ["create", "patch"]
+    verbs: ["patch"]
   - apiGroups: ["kargo.akuity.io"]
     resources: ["stages"]
-    verbs: ["patch", "promote"]
+    verbs: ["patch"]
   - apiGroups: ["kargo.akuity.io"]
     resources: ["warehouses"]
     verbs: ["patch"]

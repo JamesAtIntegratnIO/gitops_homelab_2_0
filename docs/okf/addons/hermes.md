@@ -264,7 +264,12 @@ series, then Stage/Promotion/Freight objects, then orphaned
 comparison, scrape gaps; no talosctl, so Talos-layer checks are named for
 James). For kargo-health the `kubernetes-mcp-viewer` ClusterRole reads
 `kargo.akuity.io` projects, projectconfigs, warehouses, stages, freights and
-promotions. They are adapted from the
+promotions. Through kubeops it may abort a Promotion and re-verify a Stage or
+refresh a Warehouse by annotation, but never create a Promotion: kubeops writes
+by server-side apply, Kargo's defaulting webhook always rewrites a new
+Promotion's name, and the object is stored under the URL name, so the
+controller never finds it and the Stage blocks behind it (2026-12-28,
+cert-manager-vcluster). Re-promotion is `kargo promote`, handed to James. They are adapted from the
 repo's `.claude/skills/cluster-triage` and [known issues](../cluster/known-issues.md).[^skills]
 
 **Design system** (`integratn-design`, 2026-11-08). James rejected Hermes's

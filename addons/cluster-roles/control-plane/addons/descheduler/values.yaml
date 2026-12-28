@@ -71,9 +71,13 @@ deschedulerPolicy:
             # per server and 210 keepalive failures in Hermes, each within
             # 5 minutes of a new pod. They are a few tens of Mi each, so
             # moving them never fixed the node's memory anyway.
+            # kargo too (2026-12-28): the controller and webhook server were
+            # evicted at 19:30Z and 20:00Z, each time dropping in-flight
+            # promotions and verifications for a move that frees nothing.
             evictableNamespaces:
               exclude:
                 - mcp-system
+                - kargo
             thresholds:
               cpu: 20
               memory: 20
