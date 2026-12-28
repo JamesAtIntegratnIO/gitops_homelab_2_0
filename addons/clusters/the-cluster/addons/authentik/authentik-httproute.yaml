@@ -145,6 +145,19 @@ spec:
             group: gateway.nginx.org
             kind: SnippetsFilter
             name: authentik-public-edge
+        # The `tunnel` listener is plain HTTP, so the gateway would tell
+        # authentik "http". authentik then writes http:// API addresses into
+        # the sign-in page, and the browser refuses to call them from an https
+        # page ("The request failed and the interceptors did not return an
+        # alternative response", 2026-12-28). Visitors always come over https:
+        # Cloudflare is the only way in.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Forwarded-Proto
+                value: https
+              - name: X-Forwarded-Port
+                value: "443"
         - type: ResponseHeaderModifier
           responseHeaderModifier:
             set:
