@@ -40,11 +40,15 @@ these exist the pod crashloops and nothing else is affected.
    Generate. The token inherits that user's permissions and group, and API
    objects are scoped by group, so create it in the same group the family uses.
 
+## Sign-in
+
+authentik OIDC (blueprint `authentik-blueprints-mealie`). The login page goes
+straight to authentik (`OIDC_AUTO_REDIRECT`); signing out lands on
+`/login?direct=1`, which shows the password form instead of redirecting. Use
+that URL to sign in with a password if authentik is down.
+
 ## Not done yet
 
-- **OIDC against authentik.** Needs a provider in the authentik blueprint
-  ConfigMap (`clusters/the-cluster/addons/authentik/`) and a client secret in
-  1Password. Mealie's `OIDC_*` variables are in its backend-config docs.
 - **Kargo tracking.** No `mealie` target in `kargo-projects/values.yaml`.
 - **Hardening.** No `runAsNonRoot` or read-only root: see the note in
   `deployment.yaml`.

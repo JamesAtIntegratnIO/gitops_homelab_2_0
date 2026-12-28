@@ -105,11 +105,17 @@ spec:
             - name: TZ
               value: UTC
             # Sign in with authentik (provider `mealie`, blueprint
-            # authentik-blueprints-mealie). Password login STAYS ON, with no
-            # auto-redirect, so a broken OIDC setup cannot lock anyone out;
-            # turn it off (ALLOW_PASSWORD_LOGIN=false, OIDC_AUTO_REDIRECT=true)
-            # once OIDC is proven. The issuer URL is per provider.
+            # authentik-blueprints-mealie). The issuer URL is per provider.
             - name: OIDC_AUTH_ENABLED
+              value: "true"
+            # Straight to authentik, no "Sign in with authentik" button (James,
+            # 2026-12-28). The login page sends the browser to /api/auth/oauth,
+            # the same request the button makes, so the public route's
+            # proxy_redirect still points it at auth.integratn.tech. Signing out
+            # lands on /login?direct=1, which does not redirect, so it does not
+            # sign you straight back in. /login?direct=1 is also the way to the
+            # password form, which stays on as the fallback if OIDC breaks.
+            - name: OIDC_AUTO_REDIRECT
               value: "true"
             - name: OIDC_PROVIDER_NAME
               value: authentik
