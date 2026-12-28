@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:28:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:35:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -88,5 +88,11 @@ the next change was refused with 429 (2026-12-28 05:13Z). Cloudflare
 [documents](https://developers.cloudflare.com/waf/tools/lists/lists-api/) one
 bulk update per 24 hours for lists kept up to date from CrowdSec, and bans last
 4 hours. IP Access rules change one address at a time. `ban-sync` only deletes
-rules whose note is `crowdsec ban-sync`. The old list and its WAF rule are still
-in IntegratnIO/infrastructure `sites` until the new path is proven.
+rules whose note is `crowdsec ban-sync`. A test ban was added and removed at
+Cloudflare within a minute each (2026-12-28); the old list and its WAF rule are
+gone.
+
+The sign-in CAPTCHA (Cloudflare Turnstile, widget `authentik sign-in`) is on
+since 2026-12-28: authentik shows it at IP reputation -3, and refuses
+off-network clients at -10. Keys: 1Password `authentik-turnstile`; authentik
+reads them at pod start only.
