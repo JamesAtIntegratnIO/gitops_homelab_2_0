@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T05:40:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T05:16:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
