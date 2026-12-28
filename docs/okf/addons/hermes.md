@@ -326,10 +326,11 @@ changes to RBAC, CRDs, Namespaces, PVs/PVCs, Kyverno policies and
 `kube-system`. Until 2026-12-28 the server's RBAC allowed only pod delete,
 cordon, rollout restart and the Kargo, ArgoCD and Kyverno-Job remedies.
 
-The approval on `kubeopsgated` is a soft guard: Hermes's terminal shares the
-pod's network, so a shell command can call the server directly, and the
-RBAC behind it is now cluster-admin. Moving the terminal to a sandbox pod
-(below) would make the prompt a hard boundary.
+The approval on `kubeopsgated` holds because Hermes's terminal runs in its
+own pod, `hermes-sandbox` (#1124, James asked for it before this change),
+which has no network path to the MCP servers. Before that, a shell command
+could call the cluster-admin server directly. The browser (Chromium) still
+runs in the agent pod.
 
 ArgoCD syncs go through a third server, `argocd-mcp-ops` (Hermes's
 `mcp_servers.argocdops`, 2026-11-08): mcp-for-argocd with writes on, but its
