@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T05:16:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:28:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -62,6 +62,13 @@ route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
 zone in the account (the Worker bouncer needs a paid Workers plan in
 practice). LAPI state is an
 emptyDir. Allowed countries: US only (James); change both repos together.
+
+The `tunnel` listener is plain HTTP, so any route on it must set
+`X-Forwarded-Proto: https` itself (RequestHeaderModifier; it replaces the
+gateway's own `$scheme` value). Without it authentik put http:// API addresses
+in the sign-in page and browsers blocked them: the page loaded, then failed
+with "interceptors did not return an alternative response" (2026-12-28). A 200
+for the page does not prove sign-in works.
 
 The integratn.tech zone is on the **Pro** plan, not Free. Its Super Bot Fight
 Mode blocks non-browser user agents, so test with a browser one: a 403 for
