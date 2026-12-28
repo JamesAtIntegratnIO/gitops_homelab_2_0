@@ -193,6 +193,14 @@ gate:
 
 triage:
   maxAttempts: 2
+  # Merge a held promotion's PR when Bosun's own read is clean (bosun 0.40.0+):
+  # addons-gate green on the head it read, the render changed, the explanation
+  # asked for no human, the chart diff covered the bump, and the target is not
+  # `autoMerge: never`. Pinned to that head SHA; the ruleset still applies.
+  # James chose this on 2026-12-28 so held upgrades stop waiting on a person
+  # with nothing more to read. bosun, kargo-pipelines and authentik stay
+  # `never` and are still merged by hand.
+  mergeClean: true
   # Where a fix may land. Everything else is refused -- and CI config, the
   # gate and the Kargo target list are refused regardless, by a deny-list the
   # agent's own configuration cannot remove from.
