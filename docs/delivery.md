@@ -52,11 +52,18 @@ is about what judges and repairs the pull requests it opens.
    comment (`needs-human` label) naming the file, the key and the decision.
    On a green gate it explains what the bump actually changed — grounded in
    the render diff and upstream release notes — and flags **Worth a look
-   before merging** when a green render still warrants eyes. It never fails a
+   before merging** when a green render still warrants eyes. A green `bosun`
+   status means "triage finished", not "approved"; with `mergeClean` on, a
+   clean read is followed by Bosun's own merge (step 4). It never fails a
    check, never closes a PR, never touches the cluster.
 
-4. **Merge and reconcile.** Kargo merges what policy allows; a human merges
-   the rest — and nothing blocking merges at all, because the ruleset has no
+4. **Merge and reconcile.** Kargo merges what policy allows. Bosun merges a
+   held PR it read as clean (`triage.mergeClean`, on since bosun 0.40.0): gate
+   green on that head, a changed render, an explanation that asked for nobody,
+   full chart-diff coverage, and a target that is not `autoMerge: never`. A
+   human merges the rest: anything Bosun flagged or labelled `needs-human`, an
+   unchanged render, a PR Bosun repaired (it reads a promotion once), and the
+   `never` targets. Nothing blocking merges at all, because the ruleset has no
    bypass. ArgoCD reconciles main.
 
 5. **Verify.** The promotion's `verify.apps` AnalysisRun asks Prometheus

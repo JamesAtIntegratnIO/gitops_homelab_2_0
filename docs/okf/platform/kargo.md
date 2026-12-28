@@ -4,8 +4,8 @@ title: Kargo — automated image and chart version updates
 description: How every pinned image tag, digest and chart version in the repo is kept current — Kargo Warehouses watch the sources, one Stage per artifact opens a PR against main, merges it under a per-target policy, and verifies the affected ArgoCD Applications afterwards.
 tags: [kargo, updates, images, charts, automation, gitops]
 status: stable
-generated: { by: claude-code/claude-fable-5-1, at: 2026-10-29T16:30:00Z }
-stale_after: 2026-11-29
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-28T16:30:00Z }
+stale_after: 2027-01-28
 sources:
   - id: chart
     resource: https://github.com/IntegratnIO/bosun/tree/main/charts/kargo-pipelines
@@ -87,7 +87,10 @@ trigger.
 `chore(<scope>): bump <name> to <v>` → `git-push` to a unique
 `kargo/promotion/<promotion>` branch → `git-open-pr` → then **exactly one of**
 `git-merge-pr` (squash, when the policy allows) or `git-wait-for-pr` (parks
-the promotion until a human merges or closes; later Freight queues behind it).
+the promotion until a human, or since bosun 0.40.0 Bosun on a clean read,
+merges or closes; later Freight queues behind it). A wait that hits its 168h
+timeout leaves its PR open while the next Freight opens a new one, so
+superseded PRs pile up unless closed (13 closed on 2026-12-28).
 
 The three PR steps share one retry budget, `merge.errorThreshold`, and it is
 `100` rather than the chart's `3` since 2026-10-29. Kargo retries a

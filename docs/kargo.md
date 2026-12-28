@@ -101,7 +101,11 @@ Each Stage runs the same generated pipeline
 5. Exactly one of:
    - `git-merge-pr` (squash) when the policy allows, or
    - `git-wait-for-pr`, which parks the promotion until someone merges or
-     closes the PR. While parked, newer Freight for the same target queues
+     closes the PR. Since bosun 0.40.0 that someone is often Bosun: a held PR
+     it read as clean is merged by it (see [delivery.md](delivery.md), step 4),
+     and the wait sees the merge. After `waitTimeout` (168h) the promotion
+     fails and the next Freight opens a new PR, but the old PR stays open:
+     close superseded ones. While parked, newer Freight for the same target queues
      behind it — so an ignored major-version PR holds back later patches of
      that artifact until it is dealt with.
 
