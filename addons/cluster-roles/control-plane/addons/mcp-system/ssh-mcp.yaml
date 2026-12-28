@@ -132,7 +132,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ssh-mcp
-          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/ssh-mcp:SSH_MCP_IMAGE
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/ssh-mcp:v0.1.0@sha256:c7cfc960346413927dceffa3faf22fa6dd7d295cdb7bb6cd495e08ecdd18e3d2
           env:
             - name: HOME
               value: /tmp

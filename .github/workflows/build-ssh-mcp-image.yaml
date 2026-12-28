@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - feat/hermes-ssh-servers   # TEMP: first build before merge; drop before merging
     paths:
       - 'images/ssh-mcp/**'
       - '.github/workflows/build-ssh-mcp-image.yaml'
