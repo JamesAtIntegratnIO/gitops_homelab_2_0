@@ -156,10 +156,14 @@ html[data-page="news"] .mobile-navigation-input[value="1"] + .mobile-navigation-
 .widget-type-bookmarks .bookmarks-group::before, .widget-type-bookmarks .bookmarks-group::after { display:none; }
 .widget-type-bookmarks .bookmarks-group-title { font-size:1.2rem; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--dim); margin:0; padding-top:.7rem; }
 .widget-type-bookmarks .bookmarks-group ul.list { display:flex; flex-wrap:wrap; gap:.6rem; }
-.widget-type-bookmarks .bookmarks-group ul.list > li { margin:0 !important; position:relative; padding:.5rem 1rem .5rem .6rem; border-radius:6px; border:1px solid var(--line); background:var(--well); }
+.widget-type-bookmarks .bookmarks-group ul.list > li { margin:0 !important; position:relative; padding:.6rem 1.2rem .6rem .9rem; border-radius:6px; border:1px solid var(--line); background:var(--well); }
 .widget-type-bookmarks .bookmarks-group ul.list > li:hover { border-color:var(--dim); background:var(--raise); }
-.widget-type-bookmarks .bookmarks-group ul.list > li .gap-10 { gap:.6rem; }
-.widget-type-bookmarks .bookmarks-icon-container { width:2rem; height:2rem; }
+.widget-type-bookmarks .bookmarks-group ul.list > li .gap-10 { gap:.8rem; }
+/* Glance draws the icon 20px inside a padded, 70%-opaque square; in a tile
+   that read as a smudge in the corner. Full colour, full size, no square. */
+.widget-type-bookmarks .bookmarks-icon-container { width:2.2rem; height:2.2rem; padding:0; margin:0; background:none; opacity:1; display:flex; align-items:center; justify-content:center; }
+.widget-type-bookmarks .bookmarks-icon { width:2.2rem; height:2.2rem; object-fit:contain; opacity:1; }
+.widget-type-bookmarks .bookmarks-icon.flat-icon { opacity:.85; }
 .widget-type-bookmarks .bookmarks-link { font-size:1.4rem; }
 .widget-type-bookmarks .bookmarks-link::before { content:""; position:absolute; inset:0; }
 .widget-type-bookmarks .bookmarks-link::after { display:none; }
