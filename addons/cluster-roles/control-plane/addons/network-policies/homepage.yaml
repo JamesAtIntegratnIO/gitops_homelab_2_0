@@ -142,6 +142,13 @@ spec:
       ports:
         - protocol: TCP
           port: 8006
+    # pve2 (the R710): its web UI, for the Reachable check.
+    - to:
+        - ipBlock:
+            cidr: 192.168.0.11/32
+      ports:
+        - protocol: TCP
+          port: 8006
 ---
 # The API widgets on in-cluster services: Umami's, and Sonarr, Radarr and
 # SABnzbd in the media vcluster, reached on the Services vcluster syncs into

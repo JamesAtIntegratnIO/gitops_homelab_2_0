@@ -1,13 +1,15 @@
 {{ $q := concat (.Options.StringOr "prom" "") "/api/v1/query" }}
 {{/* -1 = expected but never reported; the same expected set as HostNotReporting. */}}
-{{ $up := (newRequest $q | withParameter "query" `max by (host) (up{job="host-node"}) or label_replace(vector(-1), "host", "holocron", "", "") or label_replace(vector(-1), "host", "pitdroid", "", "") or label_replace(vector(-1), "host", "tower", "", "")` | getResponse).JSON.Array "data.result" }}
+{{ $up := (newRequest $q | withParameter "query" `max by (host) (up{job="host-node"}) or label_replace(vector(-1), "host", "holocron", "", "") or label_replace(vector(-1), "host", "pitdroid", "", "") or label_replace(vector(-1), "host", "gonkdroid", "", "") or label_replace(vector(-1), "host", "datacron", "", "") or label_replace(vector(-1), "host", "codecylinder", "", "") or label_replace(vector(-1), "host", "tower", "", "")` | getResponse).JSON.Array "data.result" }}
 {{ $cpu := (newRequest $q | withParameter "query" `100 * (1 - avg by (host) (rate(node_cpu_seconds_total{job="host-node",mode="idle"}[5m])))` | getResponse).JSON.Array "data.result" }}
 {{ $run := (newRequest $q | withParameter "query" `sum by (host) (github_runner_up)` | getResponse).JSON.Array "data.result" }}
 {{ $runN := (newRequest $q | withParameter "query" `count by (host) (github_runner_up)` | getResponse).JSON.Array "data.result" }}
-{{ $pve := (newRequest $q | withParameter "query" `min(pve_up{id=~"node/.+"})` | getResponse).JSON }}
-{{ $gUp := (newRequest $q | withParameter "query" `count(pve_up{id=~"(qemu|lxc)/.+"} == 1) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
-{{ $gAll := (newRequest $q | withParameter "query" `count(pve_up{id=~"(qemu|lxc)/.+"}) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
-{{ $gBad := (newRequest $q | withParameter "query" `count((pve_up{id=~"(qemu|lxc)/.+"} == 0) and on (id) (pve_onboot_status == 1)) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
+{{/* One line per Proxmox host (exporter instance proxmox = pve, pve2). */}}
+{{ $pveS := (newRequest $q | withParameter "query" `up{job="pve-exporter"}` | getResponse).JSON.Array "data.result" }}
+{{ $pveN := (newRequest $q | withParameter "query" `pve_up{id=~"node/.+"}` | getResponse).JSON.Array "data.result" }}
+{{ $gUp := (newRequest $q | withParameter "query" `count by (instance) (pve_up{id=~"(qemu|lxc)/.+"} == 1)` | getResponse).JSON.Array "data.result" }}
+{{ $gAll := (newRequest $q | withParameter "query" `count by (instance) (pve_up{id=~"(qemu|lxc)/.+"} * on (instance, id) group_left max by (instance, id) (pve_guest_info{template!="1"}))` | getResponse).JSON.Array "data.result" }}
+{{ $gBad := (newRequest $q | withParameter "query" `count by (instance) ((pve_up{id=~"(qemu|lxc)/.+"} == 0) and on (instance, id) (pve_onboot_status == 1))` | getResponse).JSON.Array "data.result" }}
 {{ $uni := (newRequest $q | withParameter "query" `max(up{job="unpoller"})` | getResponse).JSON }}
 {{ $uDis := (newRequest $q | withParameter "query" `sum(max by (subsystem) (unpoller_site_disconnected)) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
 {{ $uCli := (newRequest $q | withParameter "query" `sum(max by (subsystem) (unpoller_site_users{subsystem=~"lan|wlan"})) or vector(0)` | getResponse).JSON.Int "data.result.0.value.1" }}
@@ -17,26 +19,45 @@
     {{ $c := -1.0 }}{{ range $cpu }}{{ if eq (.String "metric.host") $h }}{{ $c = .Float "value.1" }}{{ end }}{{ end }}
     {{ $r := -1 }}{{ range $run }}{{ if eq (.String "metric.host") $h }}{{ $r = .Int "value.1" }}{{ end }}{{ end }}
     {{ $rn := 0 }}{{ range $runN }}{{ if eq (.String "metric.host") $h }}{{ $rn = .Int "value.1" }}{{ end }}{{ end }}
-    <li class="hl-row">
+    <li>
+      <div class="hl-row">
       <a class="hl-title hl-data" href="/hosts#host-{{ $h }}">{{ $h }}</a>
       <span class="shrink-0">
         {{ if ge $u 1.0 }}<span class="hl-num color-subdue">{{ if gt $rn 0 }}{{ $r }}/{{ $rn }} runners{{ else }}{{ printf "%.0f" $c }}% cpu{{ end }}</span>{{ end }}
         {{ if lt $u 0.0 }}<span class="hl-tag bad">No data</span>{{ else if eq $u 0.0 }}<span class="hl-tag bad">Down</span>{{ else if and (gt $rn 0) (lt $r $rn) }}<span class="hl-tag warn">{{ sub $rn $r }} down</span>{{ else }}<span class="hl-tag ok">Up</span>{{ end }}
       </span>
+      </div>
+      <div class="hl-role">{{ if eq $h "holocron" }}Mac Studio · CI runners{{ else if eq $h "pitdroid" }}CI runners · VM on pve{{ else if eq $h "gonkdroid" }}CI runners · VM on pve2{{ else if eq $h "datacron" }}Postgres · VM on pve{{ else if eq $h "codecylinder" }}1Password Connect · on pve{{ else if eq $h "tower" }}Unraid · NFS, Plex, Jellyfin{{ end }}</div>
     </li>
   {{ end }}
-  <li class="hl-row">
-    <a class="hl-title hl-data" href="/hosts#host-proxmox">proxmox</a>
+  {{ if eq (len $pveS) 0 }}
+  <li><div class="hl-row"><a class="hl-title hl-data" href="/hosts#host-proxmox">pve</a><span class="hl-tag">No data</span></div><div class="hl-role">Proxmox</div></li>
+  {{ end }}
+  {{ range sortByString "metric.instance" "asc" $pveS }}
+    {{ $in := .String "metric.instance" }}{{ $nm := "pve" }}{{ if eq $in "pve2" }}{{ $nm = "pve2" }}{{ end }}
+    {{ $nd := -1.0 }}{{ range $pveN }}{{ if eq (.String "metric.instance") $in }}{{ $nd = .Float "value.1" }}{{ end }}{{ end }}
+    {{ $u := 0 }}{{ range $gUp }}{{ if eq (.String "metric.instance") $in }}{{ $u = .Int "value.1" }}{{ end }}{{ end }}
+    {{ $a := 0 }}{{ range $gAll }}{{ if eq (.String "metric.instance") $in }}{{ $a = .Int "value.1" }}{{ end }}{{ end }}
+    {{ $bd := 0 }}{{ range $gBad }}{{ if eq (.String "metric.instance") $in }}{{ $bd = .Int "value.1" }}{{ end }}{{ end }}
+  <li>
+    <div class="hl-row">
+    <a class="hl-title hl-data" href="/hosts#host-{{ $nm }}">{{ $nm }}</a>
     <span class="shrink-0">
-      {{ if $pve.Exists "data.result.0" }}<span class="hl-num color-subdue">{{ $gUp }}/{{ $gAll }} guests</span>{{ end }}
-      {{ if not ($pve.Exists "data.result.0") }}<span class="hl-tag">No data</span>{{ else if eq ($pve.Float "data.result.0.value.1") 0.0 }}<span class="hl-tag bad">Down</span>{{ else if gt $gBad 0 }}<span class="hl-tag warn">{{ $gBad }} stopped</span>{{ else }}<span class="hl-tag ok">Up</span>{{ end }}
+      {{ if ge $nd 1.0 }}<span class="hl-num color-subdue">{{ $u }}/{{ $a }} guests</span>{{ end }}
+      {{ if or (eq (.Float "value.1") 0.0) (lt $nd 0.0) }}<span class="hl-tag">No data</span>{{ else if eq $nd 0.0 }}<span class="hl-tag bad">Down</span>{{ else if gt $bd 0 }}<span class="hl-tag warn">{{ $bd }} stopped</span>{{ else }}<span class="hl-tag ok">Up</span>{{ end }}
     </span>
+    </div>
+    <div class="hl-role">{{ if eq $nm "pve2" }}Proxmox on the R710 · CI runner VMs{{ else }}Proxmox · hosts Tower and most VMs{{ end }}</div>
   </li>
-  <li class="hl-row">
+  {{ end }}
+  <li>
+    <div class="hl-row">
     <a class="hl-title hl-data" href="/hosts#host-unifi">unifi</a>
     <span class="shrink-0">
       {{ if and ($uni.Exists "data.result.0") (eq ($uni.Float "data.result.0.value.1") 1.0) }}<span class="hl-num color-subdue">{{ $uCli }} clients</span>{{ end }}
       {{ if not (and ($uni.Exists "data.result.0") (eq ($uni.Float "data.result.0.value.1") 1.0)) }}<span class="hl-tag">No data</span>{{ else if gt $uDis 0 }}<span class="hl-tag warn">{{ $uDis }} offline</span>{{ else }}<span class="hl-tag ok">Up</span>{{ end }}
     </span>
+    </div>
+    <div class="hl-role">Network · gateway, switches, Wi-Fi</div>
   </li>
 </ul>

@@ -6,16 +6,21 @@ namespace, Deployment and Kargo target keep the name `homepage` from the
 Homepage (gethomepage.dev) it replaced, so the authentik provider and the
 NetworkPolicy halves in other namespaces did not move.
 
-Five tabs. **Home** answers "is anything wrong": a status line with a verdict
-and chips (critical alerts, warnings, unhealthy apps, failed promotions, stuck
-pods), CPU and memory sparklines and the N+1 request bars in one row, one line per node (CPU, memory, /var, disk busy, pods, temperature, uptime), then Kubernetes version, pods, restarts and etcd health (WAL fsync p99, leader changes, DB size),
-firing alerts by name, ArgoCD and Kargo problems, Umami for integratn.io and
-bosun.integratn.io, one line per host outside the cluster, backups and certs
-(etcd snapshot age per cluster, soonest cert expiries, any cert not Ready),
-security (Critical/High image vulnerabilities from Trivy, the worst namespaces,
-Kyverno policies failing in the last 24h), the house (Home Assistant: alarm
-state, kitchen display online, unavailable entities, batteries under 20%),
-upstream releases, and a launcher for every UI. Home is two columns: the work in a wide centre (backups, security and the house three across; the launcher's groups side by side at the bottom) and one narrow rail (clock, calendar, reachability, hosts, releases). **Needs you** has the detail behind every chip
+Five tabs. **Home** answers "is anything wrong" and gets you to an app: a
+status line that says in words what needs you first and what can wait (critical
+alerts, unhealthy apps, failed promotions and down nodes first; warnings and
+stuck pods after), with chips to the detail; then **Open**, every UI as tiles
+in one row per group (Every day, Media, Platform, Observe, Hardware), first
+because opening an app is what the page is used for most; the-cluster (CPU
+and memory sparklines, how much CPU and memory pods have reserved against the
+67% a node failure can absorb, one line per node with its role: control plane,
+Pi 5 or Pi 4 worker; Kubernetes version, pods, restarts and the cluster
+database's health); firing alerts in the rule's own words (its summary), with
+the rule name as small print and info alerts only counted; ArgoCD and Kargo
+problems; backups and certs, security and the house three across; and Umami for
+integratn.io and bosun.integratn.io at the bottom. The narrow rail has the
+clock, reachability, one line per host outside the cluster with what it is for,
+and upstream releases. **Needs you** has the detail behind every chip
 and row (below). **Hosts** has the machines outside the cluster (below).
 **Media** has TV and films side by side (only what is coming, plus anything aired or
 released and not downloaded, flagged Missing and linked to its Sonarr/Radarr
@@ -56,9 +61,9 @@ Everything the cluster does not run on, all read from Prometheus:
 
 | Card | Source |
 |---|---|
-| Machines: holocron, pitdroid, tower | node_exporter, `job="host-node"`, one `host` label each. holocron and pitdroid push it themselves (nix_dots_2 `host-metrics.nix`, a Prometheus agent remote-writing to `prom-remote`); Tower is scraped by the `host-exporters` addon's ScrapeConfig. CPU, memory (on macOS Activity Monitor's "Memory Used"), every real filesystem, uptime. A host that never reported says what to install or deploy. |
+| Machines: codecylinder, datacron, gonkdroid, holocron, pitdroid, tower | node_exporter, `job="host-node"`, one `host` label each. Every Nix host pushes it itself (nix_dots_2 `host-metrics.nix`, a Prometheus agent remote-writing to `prom-remote`); Tower is scraped by the `host-exporters` addon's ScrapeConfig. CPU, memory (on macOS Activity Monitor's "Memory Used"), the disks a person acts on (system disk, holocron's Data and /nix, Tower's array and cache, gonkdroid's Docker disk; an allow-list in `hosts--machines.html`), uptime, and a line on what the host is for. The expected set (a host that stops reporting shows "No data" instead of vanishing) is in `home--hosts.html`, `hosts--machines.html` and `HostNotReporting` in `platform-alerts/host-rules.yaml`: add a new host to all three. |
 | CI runners | `github_runner_up` / `github_runner_busy` per instance, written each minute by nix_dots_2's runner-metrics job into the textfile collector. |
-| Proxmox | `pve_*` from pve-exporter (`host-exporters`): node CPU/memory, storage pools, every guest with Running / Stopped (set to start at boot, so wrong) / Off. |
+| Proxmox | `pve_*` from pve-exporter (`host-exporters`), one container per host: pve (192.168.0.10, `instance="proxmox"`) and pve2 (the R710, 192.168.0.11, `instance="pve2"`, its own token in 1Password item `pve2-exporter`). Per host: CPU/memory, storage pools, guests Running or Stopped (set to start at boot, so wrong); guests off on purpose are one line, templates are left out. The two are separate installs, so guest ids can repeat: join on `(instance, id)`. |
 | Tower array | Unraid's own GraphQL API (`HOMEPAGE_VAR_UNRAID_KEY`): array state and capacity. |
 | UniFi | `unpoller_*` from unpoller (`host-exporters`): health per subsystem, internet latency and drops, clients, devices offline, firmware updates. |
 
