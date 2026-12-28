@@ -1,0 +1,48 @@
+---
+type: Workload
+title: Terrakube
+description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
+tags: [terrakube, opentofu, infrastructure, 1password]
+status: draft
+generated: { by: claude-code, at: 2026-12-28T17:00:00Z }
+stale_after: 2027-03-28
+sources:
+  - id: values
+    resource: ../../../addons/cluster-roles/control-plane/addons/terrakube/values.yaml
+    title: Terrakube chart values
+  - id: extras
+    resource: ../../../addons/cluster-roles/control-plane/addons/terrakube-extras/README.md
+    title: Terrakube secrets, routes and runbook
+  - id: policies
+    resource: ../../../addons/cluster-roles/control-plane/addons/network-policies/terrakube.yaml
+    title: Terrakube namespace and network policies
+  - id: blueprint
+    resource: ../../../addons/clusters/the-cluster/addons/authentik/authentik-blueprints-terrakube.yaml
+    title: authentik provider for Terrakube's Dex
+---
+
+# Terrakube
+
+Terrakube replaces `tofu apply` on James's Mac for `IntegratnIO/infrastructure`.
+Added 2026-12-28 (chart 4.7.20, Terrakube 2.34.3). LAN only.
+
+- **UI** `terrakube.cluster.integratn.tech`; **API** `terrakube-api.cluster.integratn.tech`
+  (also Dex at `/dex`, and the host for `tofu login` and `cloud {}` blocks).
+- **Sign-in**: authentik → Dex (chart subchart, memory storage) → Terrakube.
+  Only `authentik Admins`, which is also Terrakube's admin group.
+- **Storage**: Postgres on datacron (`terrakube`), Cloudflare R2 bucket
+  `integratn-terrakube` for state, plans and logs, Valkey in memory.
+- **1Password in workspaces**: the executor carries `OP_CONNECT_HOST` and a
+  read-only `OP_CONNECT_TOKEN` (item `terrakube-op-connect`); OpenTofu inherits
+  the executor's environment, so `provider "onepassword" {}` works unchanged.
+- **In-pod name**: CoreDNS rewrites `terrakube-api.cluster.integratn.tech` to the
+  gateway Service, like `auth.cluster.integratn.tech`; the gateway VIP does not
+  hairpin from pods. Dex's issuer and the HTTP state backend URL use that name.
+
+## Known limits
+
+- No webhook-driven PR plans yet: 2.34.3 builds webhook URLs from the private
+  API hostname. 2.35 adds `TerrakubeWebhookPublicUrl` (public relay of
+  `/webhook/` only). Runs start from the UI until then.
+- Dex in memory: a Dex restart signs everyone out.
+- One executor replica, one job at a time.
