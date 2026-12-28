@@ -24,12 +24,17 @@
     {{ if eq $nodes 0 }}
       <div class="hl-verdict"><span class="hl-tag">Unknown</span><span class="w">Prometheus did not answer</span></div>
       <div class="hl-sub">Nothing below is current until it does.</div>
-    {{ else if eq $issues 0 }}
-      <div class="hl-verdict"><span class="hl-tag ok">All clear</span><span class="w">the-cluster is healthy</span></div>
-      <div class="hl-sub"><span class="hl-num">{{ $ready }}/{{ $nodes }}</span> nodes ready, no critical alerts, every app healthy.</div>
-    {{ else }}
+    {{ else if gt $issues 0 }}
       <div class="hl-verdict"><span class="hl-tag bad">Attention</span><span class="w"><span class="hl-num">{{ $issues }}</span> {{ if eq $issues 1 }}thing needs{{ else }}things need{{ end }} you</span></div>
-      <div class="hl-sub"><span class="hl-num">{{ $ready }}/{{ $nodes }}</span> nodes ready. The Needs you tab has each one, with what to do and where.</div>
+      {{/* Say what, in words, so the count means something without opening a tab. */}}
+      {{ $sep := "" }}
+      <div class="hl-sub">Start with {{ if gt $down 0 }}{{ $sep }}<span class="hl-num">{{ $down }}</span> {{ if eq $down 1 }}node{{ else }}nodes{{ end }} down{{ $sep = ", " }}{{ end }}{{ if gt $crit 0 }}{{ $sep }}<span class="hl-num">{{ $crit }}</span> critical {{ if eq $crit 1 }}alert{{ else }}alerts{{ end }}{{ $sep = ", " }}{{ end }}{{ if gt $apps 0 }}{{ $sep }}<span class="hl-num">{{ $apps }}</span> unhealthy {{ if eq $apps 1 }}app{{ else }}apps{{ end }}{{ $sep = ", " }}{{ end }}{{ if gt $kargo 0 }}{{ $sep }}<span class="hl-num">{{ $kargo }}</span> failed {{ if eq $kargo 1 }}promotion{{ else }}promotions{{ end }}{{ end }}. {{ if or (gt $warn 0) (gt $pods 0) }}Then {{ if gt $warn 0 }}<span class="hl-num">{{ $warn }}</span> {{ if eq $warn 1 }}warning{{ else }}warnings{{ end }}{{ end }}{{ if and (gt $warn 0) (gt $pods 0) }} and {{ end }}{{ if gt $pods 0 }}<span class="hl-num">{{ $pods }}</span> stuck {{ if eq $pods 1 }}pod{{ else }}pods{{ end }}{{ end }}.{{ end }} Click a chip for what to do.</div>
+    {{ else if or (gt $warn 0) (gt $pods 0) }}
+      <div class="hl-verdict"><span class="hl-tag warn">Warnings</span><span class="w">Nothing urgent</span></div>
+      <div class="hl-sub">All <span class="hl-num">{{ $ready }}</span> nodes ready and every app healthy. {{ if gt $warn 0 }}<span class="hl-num">{{ $warn }}</span> {{ if eq $warn 1 }}warning{{ else }}warnings{{ end }}{{ end }}{{ if and (gt $warn 0) (gt $pods 0) }} and {{ end }}{{ if gt $pods 0 }}<span class="hl-num">{{ $pods }}</span> stuck {{ if eq $pods 1 }}pod{{ else }}pods{{ end }}{{ end }} to look at when you have time.</div>
+    {{ else }}
+      <div class="hl-verdict"><span class="hl-tag ok">All clear</span><span class="w">Everything is healthy</span></div>
+      <div class="hl-sub">All <span class="hl-num">{{ $ready }}</span> nodes ready, no alerts, every app healthy.</div>
     {{ end }}
   </div>
   <div class="hl-chips">

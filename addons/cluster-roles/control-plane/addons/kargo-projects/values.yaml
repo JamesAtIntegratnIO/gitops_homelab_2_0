@@ -538,7 +538,7 @@ projects:
             - host-exporters-the-cluster
         updates:
           - file: addons/cluster-roles/control-plane/addons/host-exporters/pve-exporter.yaml
-            keys: [spec.template.spec.containers.0.image]
+            keys: [spec.template.spec.containers.0.image, spec.template.spec.containers.1.image]
       unpoller:
         scope: host-exporters
         image:

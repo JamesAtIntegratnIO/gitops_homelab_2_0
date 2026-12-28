@@ -78,7 +78,7 @@ code { font-family:var(--mono); font-size:1.2rem; color:var(--text); background:
 .hl-bar.limit { position:relative; overflow:visible; }
 .hl-bar.limit::after { content:""; position:absolute; left:66.7%; top:-.3rem; bottom:-.3rem; width:1px; background:var(--text); opacity:.6; }
 
-.hl-nodes { display:grid; grid-template-columns:repeat(auto-fit, minmax(16rem, 1fr)); gap:1.2rem; }
+.hl-nodes { display:grid; grid-template-columns:repeat(auto-fill, minmax(24rem, 1fr)); gap:1.2rem; }
 .hl-node { padding:1.2rem; border-radius:6px; background:var(--well); border:1px solid var(--line); }
 .hl-node .hl-bar { background:var(--raise); }
 .hl-kv { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; margin:.8rem 0 .3rem; }
@@ -141,3 +141,30 @@ html[data-page="news"] .mobile-navigation-input[value="1"] + .mobile-navigation-
 .hl-facts { display:flex; flex-wrap:wrap; gap:.4rem 2rem; margin-top:1rem; padding-top:.8rem; border-top:1px solid var(--line); color:var(--said); }
 @media (max-width: 1100px) { .hl-grid4 { grid-template-columns:1fr 1fr; } }
 @media (max-width: 700px) { .hl-nrow { grid-template-columns:minmax(9rem,1fr) 6rem 6rem 4rem 4rem 4rem 4rem 4rem; } }
+
+/* A one-line "what is this" under a name: hosts, nodes, alerts. */
+.hl-role { font-size:1.2rem; color:var(--faint); margin-top:.1rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hl-ncell-name { flex-direction:column; align-items:flex-start; gap:0; }
+.hl-ncell-name > span:first-child { display:flex; gap:.6rem; align-items:center; }
+
+/* Launcher (Home's "Open"): each group is one labelled row of tiles, and the
+   whole tile is the link, so it is an easy target on a phone too. */
+.widget-type-bookmarks .dynamic-columns { display:block; }
+.widget-type-bookmarks .dynamic-columns > .bookmarks-group { border-left:0; padding-left:0; }
+.widget-type-bookmarks .dynamic-columns > .bookmarks-group { display:grid; grid-template-columns:9rem 1fr; gap:1.2rem; align-items:start; padding:.8rem 0; border-top:1px solid var(--line); }
+.widget-type-bookmarks .dynamic-columns > .bookmarks-group:first-child { border-top:0; padding-top:0; }
+.widget-type-bookmarks .bookmarks-group::before, .widget-type-bookmarks .bookmarks-group::after { display:none; }
+.widget-type-bookmarks .bookmarks-group-title { font-size:1.2rem; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--dim); margin:0; padding-top:.7rem; }
+.widget-type-bookmarks .bookmarks-group ul.list { display:flex; flex-wrap:wrap; gap:.6rem; }
+.widget-type-bookmarks .bookmarks-group ul.list > li { margin:0 !important; position:relative; padding:.5rem 1rem .5rem .6rem; border-radius:6px; border:1px solid var(--line); background:var(--well); }
+.widget-type-bookmarks .bookmarks-group ul.list > li:hover { border-color:var(--dim); background:var(--raise); }
+.widget-type-bookmarks .bookmarks-group ul.list > li .gap-10 { gap:.6rem; }
+.widget-type-bookmarks .bookmarks-icon-container { width:2rem; height:2rem; }
+.widget-type-bookmarks .bookmarks-link { font-size:1.4rem; }
+.widget-type-bookmarks .bookmarks-link::before { content:""; position:absolute; inset:0; }
+.widget-type-bookmarks .bookmarks-link::after { display:none; }
+@media (max-width: 700px) {
+  .widget-type-bookmarks .bookmarks-group { grid-template-columns:1fr; gap:.6rem; }
+  .widget-type-bookmarks .bookmarks-group-title { padding-top:0; }
+}
+.hl-node .hl-kv > span:last-child { white-space:nowrap; }
