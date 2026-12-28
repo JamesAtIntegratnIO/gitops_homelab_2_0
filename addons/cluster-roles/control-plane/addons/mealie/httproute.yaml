@@ -82,8 +82,10 @@ spec:
 # reaches this route without an authentik sign-in in `mealie-users` or
 # `home-family`, and cloudflared checks Access's token on every request. Then
 # Mealie's own "Login with authentik" is a redirect through the same authentik
-# session, not a second prompt. API tokens and the phone apps do not work from
-# outside, on purpose: Access stops them.
+# session, not a second prompt. The phone app can't do that sign-in, so it gets
+# through Access with a service token sent as two headers (infrastructure
+# repo, sites), then signs in to Mealie with a Mealie API token, which nginx
+# passes through in Authorization.
 #
 # Through the gateway, not straight to the Service like Sonarr, for the
 # proxy_redirect below, the country check and CrowdSec's access log.
