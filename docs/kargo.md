@@ -121,7 +121,7 @@ eyes — and everything needing a decision is escalated as a handoff. The full
 walk is in [delivery.md](delivery.md).
 
 **Live since 2026-08-22 22:04Z** (PR #92), now against a self-hosted
-`qwen/qwen3.8-27b` on the workstation. It is wired at `triage:` in
+`incoai/Qwen3.8-27B-Splash` on the workstation. It is wired at `triage:` in
 [kargo-projects/values.yaml](../addons/cluster-roles/control-plane/addons/kargo-projects/values.yaml)
 with `when: gated` — only pull requests the merge policy refuses to
 auto-merge, which is exactly the set already waiting on a human. Every Stage

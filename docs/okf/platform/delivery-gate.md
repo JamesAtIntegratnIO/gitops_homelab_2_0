@@ -44,7 +44,7 @@ manifests in this repository still declare it** — that last count is the
 gate's own scan, which is what lets a repair turn the red green.
 
 **Bosun** runs in-cluster (the [bosun addon][addon], comments as
-`bosun-mate[bot]`, status context `bosun`, model `qwen/qwen3.8-27b` on the
+`bosun-mate[bot]`, status context `bosun`, model `incoai/Qwen3.8-27B-Splash` on the
 workstation via LM Studio). Kargo's promotion POSTs it every **gated** PR —
 the [`triage:` hook][hook] with `when: gated`, so auto-merging patch bumps
 never reach it. On a red gate it repairs dropped-served-version findings
