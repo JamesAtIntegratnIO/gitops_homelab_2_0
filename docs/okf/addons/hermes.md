@@ -165,8 +165,8 @@ checks, which have nobody to approve it. kubernetes and kubemedia followed on
 2026-12-28: after kubernetes-mcp v0.2.0 (#973) a non-interactive
 `hermes chat` was refused `resources_list` ("did not approve running MCP tool
 ... on untrusted server") and the kargo-health skill stopped at its first read.
-Both run `read_only=true` with a view-only ClusterRole, so the server keeps
-them read-only. Each server has a `tools.include` list, so a tool added in a server
+Their include lists hold only reads; since the same day the servers behind
+them are cluster-admin (see Live operational fixes). Each server has a `tools.include` list, so a tool added in a server
 upgrade stays off until it is named in git. The shared `github-mcp` is not
 used; GitHub goes through Hermes's own server (see GitOps fixes). The `*.cluster.integratn.tech` website
 blocklist and `allow_private_urls` apply only to the web and browser tools, not to
