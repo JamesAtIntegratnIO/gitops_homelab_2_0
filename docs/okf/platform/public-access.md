@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-27T21:40:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T05:16:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -52,14 +52,15 @@ Both sides live since 2026-12-27: #927 here, and IntegratnIO/infrastructure
 Cloudflare API). The tunnel goes through nginx-gateway (listener `tunnel`,
 plain HTTP in-cluster); the direct cloudflared-to-authentik path is gone
 (#1062). Layers: (1) Cloudflare WAF custom rules: non-US
-countries blocked, and anything in the account IP list `crowdsec_bans`
-blocked; (2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
+countries blocked, plus account-level IP Access rules for banned addresses;
+(2) the gateway: `rewriteClientIP` (XForwardedFor, recursive,
 trusts only 10.244.0.0/16) makes `$remote_addr` the real client, and the
 route's SnippetsFilter refuses non-pod peers, requests without Cf-Ray and
 `Cf-Ipcountry` other than US, and 404s the admin paths; (3) CrowdSec
 (addon `crowdsec`) reads the gateway access log from Loki and bans; its
-`ban-sync` Deployment mirrors local bans into the Cloudflare list (the
-Worker bouncer needs a paid Workers plan in practice). LAPI state is an
+`ban-sync` Deployment turns local bans into those IP Access rules, on every
+zone in the account (the Worker bouncer needs a paid Workers plan in
+practice). LAPI state is an
 emptyDir. Allowed countries: US only (James); change both repos together.
 
 The integratn.tech zone is on the **Pro** plan, not Free. Its Super Bot Fight
@@ -72,4 +73,13 @@ country block and a verified-bot block), now managed in `sites`.
 CrowdSec's agent reads Loki through `loki-gateway`, which has no `/ready`
 route, so both sources need `no_ready_check: true` or the agent exits at
 start. Until that landed the agent had never run, so nothing had been banned
-(checked 2026-12-27 21:35Z: 0 decisions; LAPI and `ban-sync` healthy).
+(first real ban: 2026-12-28 03:46Z).
+
+**Do not feed bans through a Cloudflare IP list.** `ban-sync` first replaced
+the items of the list `crowdsec_bans`. The first ban of the day got through;
+the next change was refused with 429 (2026-12-28 05:13Z). Cloudflare
+[documents](https://developers.cloudflare.com/waf/tools/lists/lists-api/) one
+bulk update per 24 hours for lists kept up to date from CrowdSec, and bans last
+4 hours. IP Access rules change one address at a time. `ban-sync` only deletes
+rules whose note is `crowdsec ban-sync`. The old list and its WAF rule are still
+in IntegratnIO/infrastructure `sites` until the new path is proven.

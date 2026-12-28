@@ -10,8 +10,8 @@
 #                        lines carry the real client address.
 #   lapi   (Deployment)  holds decisions, pulls the community blocklist from
 #                        CrowdSec's central API and shares our signals back.
-#   ban-sync (crowdsec-extras/ban-sync.yaml) pushes our bans to the Cloudflare
-#                        list `crowdsec_bans`; a WAF rule blocks it.
+#   ban-sync (crowdsec-extras/ban-sync.yaml) turns our bans into Cloudflare IP
+#                        Access rules, which block at the edge.
 #
 # Private addresses (LAN, Tailscale, pods) are never banned: the default
 # whitelist parser drops them.

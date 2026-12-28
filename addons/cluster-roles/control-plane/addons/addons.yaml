@@ -1511,9 +1511,8 @@ kargo-projects:
 # CrowdSec: bans addresses that misbehave against the public edge
 # (auth.integratn.tech, through the Cloudflare tunnel and nginx-gateway).
 # Agent reads the gateway's access log from Loki; LAPI keeps the decisions;
-# ban-sync (crowdsec-extras) pushes bans to a Cloudflare IP list that a WAF
-# rule blocks (IntegratnIO/infrastructure, sites). Namespace and
-# NetworkPolicies in network-policies/crowdsec.yaml. Control-plane only.
+# ban-sync (crowdsec-extras) turns bans into Cloudflare IP Access rules, which
+# block at the edge. Namespace and NetworkPolicies in network-policies/crowdsec.yaml. Control-plane only.
 crowdsec:
   enabled: true
   namespace: crowdsec
