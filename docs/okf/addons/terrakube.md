@@ -3,8 +3,8 @@ type: Workload
 title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
-status: draft
-generated: { by: claude-code, at: 2026-12-28T17:00:00Z }
+status: active
+generated: { by: claude-code, at: 2026-12-28T17:25:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -38,6 +38,35 @@ Added 2026-12-28 (chart 4.7.20, Terrakube 2.34.3). LAN only.
 - **In-pod name**: CoreDNS rewrites `terrakube-api.cluster.integratn.tech` to the
   gateway Service, like `auth.cluster.integratn.tech`; the gateway VIP does not
   hairpin from pods. Dex's issuer and the HTTP state backend URL use that name.
+
+## What runs there
+
+Organization `integratn`, team `authentik Admins` (every permission). The VCS
+provider is the GitHub App `terrakube-integratn` (connection STANDALONE, client
+id = the App ID). It stays `PENDING` in the UI: in 2.34.3 only the OAuth
+callback flips that, and a GitHub App is used through installation tokens
+per repository. The app is public so it could be installed on James's
+personal account as well as IntegratnIO.
+
+| Project | Workspace | Repo / folder | Tool |
+|---|---|---|---|
+| infrastructure | `sites`, `dns`, `github-organization` | IntegratnIO/infrastructure `/<name>` | OpenTofu 1.13.11 |
+| mexican-train | `mexican-train` | JamesAtIntegratnIO/mexican-train `/terraform` | Terraform 1.15.8 |
+
+Every root reads its token through the 1Password provider (`inra-repo-cloudflare-api-token`,
+`github-organization-token`). The states came from GCS / R2 on 2026-12-28; those
+copies stay as backups. Terrakube gives an uploaded state a new lineage and
+serial 1, so an old copy only goes back with `state push -force`. First real
+apply: infrastructure PR 22 (sites, job 12). Out of scope: infrastructure
+`bootstrap` (local state, makes the GCS bucket) and specmarshal-registry
+(`r2` retired; `worker` needs a Node build the executor can't do).
+
+## First install gotcha
+
+The authentik worker can start before `authentik-terrakube-oidc` exists. The
+env reference is optional, so the blueprint then fails with null client
+credentials and Dex crash-loops on a 404. One `rollout restart
+deploy/authentik-worker` fixes it.
 
 ## Known limits
 
