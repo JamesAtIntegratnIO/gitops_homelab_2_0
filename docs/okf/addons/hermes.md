@@ -157,11 +157,16 @@ allows.[^manifests][^mcp-doc]
 | `grafana` | `--disable-write` | 18: Prometheus and Loki queries and labels, alert rules and silences, datasources, dashboard search and summaries |
 | `argocd` | `MCP_READ_ONLY=true`, account `mcp-readonly` | 6: applications, resource trees, events, workload logs |
 
-kubernetes, grafana and github-mcp-hermes are `trust: untrusted`, so Hermes asks
-before any tool that does not declare `readOnlyHint`. All kubernetes and grafana
+grafana and github-mcp-hermes are `trust: untrusted`, so Hermes asks
+before any tool that does not declare `readOnlyHint`. All grafana
 tools declare it. No argocd tool does, so argocd is `trust: full` (2026-11-07):
 the server cannot write, and a prompt on every call blocked scheduled health
-checks, which have nobody to approve it. Each server has a `tools.include` list, so a tool added in a server
+checks, which have nobody to approve it. kubernetes and kubemedia followed on
+2026-12-28: after kubernetes-mcp v0.2.0 (#973) a non-interactive
+`hermes chat` was refused `resources_list` ("did not approve running MCP tool
+... on untrusted server") and the kargo-health skill stopped at its first read.
+Both run `read_only=true` with a view-only ClusterRole, so the server keeps
+them read-only. Each server has a `tools.include` list, so a tool added in a server
 upgrade stays off until it is named in git. The shared `github-mcp` is not
 used; GitHub goes through Hermes's own server (see GitOps fixes). The `*.cluster.integratn.tech` website
 blocklist and `allow_private_urls` apply only to the web and browser tools, not to

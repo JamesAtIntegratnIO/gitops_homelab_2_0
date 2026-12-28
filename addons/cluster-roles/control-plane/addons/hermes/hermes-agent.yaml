@@ -263,7 +263,14 @@ data:
     # The shared github-mcp (gateway, read-only, client token) is not used;
     # Hermes has its own github-mcp-hermes for GitOps PRs (below).
     # trust: untrusted makes Hermes ask before any tool that does not declare
-    # readOnlyHint. Every kubernetes and grafana tool declares it. No argocd
+    # readOnlyHint. kubernetes and kubemedia are trust: full since 2026-12-28:
+    # after kubernetes-mcp went v0.1.3 -> v0.2.0 (#973) Hermes refused its
+    # resources_list as an unapproved call on an untrusted server, and a
+    # non-interactive run (`hermes chat` with no TTY, cron) has nobody to
+    # approve, so the kargo-health skill could not even list Stages. Both
+    # servers run read_only=true with a view-only ClusterRole (no Secrets),
+    # so the server, not the prompt, is what keeps them read-only. grafana
+    # tools declare readOnlyHint. No argocd
     # tool does, so argocd is trust: full (James, 2026-11-07): argocd-mcp runs
     # MCP_READ_ONLY=true with the mcp-readonly account, so it cannot write,
     # and an approval prompt would block scheduled health checks that have
@@ -272,7 +279,7 @@ data:
     mcp_servers:
       kubernetes:
         url: "http://kubernetes-mcp.mcp-system.svc.cluster.local:8080/mcp"
-        trust: "untrusted"
+        trust: "full"
         timeout: 60
         tools:
           include:
@@ -296,7 +303,7 @@ data:
       # workloads/vcluster-media/addons/kubernetes-mcp.
       kubemedia:
         url: "http://kubernetes-mcp-x-media-x-vcluster-media.vcluster-media.svc.cluster.local:8080/mcp"
-        trust: "untrusted"
+        trust: "full"
         timeout: 60
         tools:
           include:
