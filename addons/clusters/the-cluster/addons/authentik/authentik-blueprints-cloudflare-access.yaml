@@ -9,13 +9,16 @@
 # homelab, and cloudflared checks Access's token again on every request it
 # passes on. The Access side (identity provider, policy, application, tunnel
 # rules, path blocks) is OpenTofu in IntegratnIO/infrastructure, sites.
+# Mealie (mealie.integratn.tech) uses the same client.
 #
 # Who gets in is decided twice:
-#   - here, by the application's binding to `media-management`: authentik
-#     refuses to finish the sign-in for anyone else, so Access never gets a
-#     token for them;
-#   - at Cloudflare, by the Access policy, which requires `media-management`
-#     in the `groups` claim this client sends.
+#   - here, by the application's bindings: authentik refuses to finish the
+#     sign-in for anyone outside `media-management`, `mealie-users` and
+#     `home-family`, so Access never gets a token for them;
+#   - at Cloudflare, by each app's Access policy, which checks the `groups`
+#     claim this client sends. THAT is what tells the apps apart: Sonarr and
+#     Radarr require `media-management`, Mealie one of the other two. This
+#     client cannot, because it does not know which app is being opened.
 # Sign-in happens on auth.integratn.tech, so it comes through Cloudflare and
 # the rules in 03-authentication-flows apply: Google sign-in only, and no
 # superuser. An admin account cannot use the media apps from outside; use a
@@ -111,14 +114,15 @@ data:
           - !Context client_id
           - !Context client_secret
         attrs:
-          name: Media apps (away from home)
+          name: Apps away from home
           provider: !KeyOf cloudflare-access-provider
           meta_launch_url: blank://blank
           meta_icon: /static/dist/assets/images/apps/sonarr.svg
           meta_description: >-
-            Cloudflare Access sign-in for sonarr.integratn.tech and
-            radarr.integratn.tech.
-          policy_engine_mode: all
+            Cloudflare Access sign-in for sonarr.integratn.tech,
+            radarr.integratn.tech and mealie.integratn.tech.
+          # Any one of the groups below is enough.
+          policy_engine_mode: any
 
       - model: authentik_policies.policybinding
         identifiers:
@@ -129,6 +133,32 @@ data:
           - !Context client_secret
         attrs:
           order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf cloudflare-access-app
+          group: !Find [authentik_core.group, [name, mealie-users]]
+        conditions:
+          - !Context client_id
+          - !Context client_secret
+        attrs:
+          order: 10
+          enabled: true
+          negate: false
+          timeout: 30
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf cloudflare-access-app
+          group: !Find [authentik_core.group, [name, home-family]]
+        conditions:
+          - !Context client_id
+          - !Context client_secret
+        attrs:
+          order: 20
           enabled: true
           negate: false
           timeout: 30
