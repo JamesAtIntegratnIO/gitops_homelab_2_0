@@ -88,7 +88,8 @@ metadata:
   name: hermes-sandbox-sshd
   namespace: hermes
 data:
-  # Tested with OpenSSH 9.6 run as a non-root user (2026-12-28): key files
+  # Image ships OpenSSH 10.0 (Debian 13). This config was tested run as a
+  # non-root user with OpenSSH 9.6 and 10.6 (2026-12-28): key files
   # are root:10000 0440 from the Secret mount (fsGroup), which sshd accepts
   # because it only rejects group/other-readable keys it owns itself; no
   # /run/sshd needed. A non-root sshd cannot hand out a TTY, and Hermes's
@@ -201,7 +202,7 @@ spec:
               mountPath: /opt/data
       containers:
         - name: sshd
-          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:SANDBOX_IMAGE
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1@sha256:de28d1c82b9825088934c182d72400f80df45f3154003cb2fe21427f3b0b08ee
           command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/hermes-sandbox/sshd_config"]
           securityContext:
             allowPrivilegeEscalation: false
