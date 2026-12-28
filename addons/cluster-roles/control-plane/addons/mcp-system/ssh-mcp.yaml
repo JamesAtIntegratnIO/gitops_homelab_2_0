@@ -1,0 +1,218 @@
+# ssh-mcp: SSH to James's servers for Hermes Agent (James, 2026-12-28: "add all
+# of my servers as ssh hosts to hermes", "including holocron"; then chose
+# "SSH through gated read/run tools").
+#
+# Image: our own, images/ssh-mcp (server.py), built by
+# .github/workflows/build-ssh-mcp-image.yaml. Three tools: list_hosts and
+# ssh_read (readOnlyHint; one command from a read-only allow-list, no shell
+# syntax) and ssh_run (any command). Hermes lists ssh_read under its
+# `servers` entry (trust full) and ssh_run under `serversgated` (trust
+# untrusted), so every ssh_run waits for James and is refused unattended.
+#
+# Key: Hermes's own, `hermes@the-cluster`, 1Password item `hermes-ssh`
+# (vault homelab, field private_key). Only this pod holds it; Hermes's
+# terminal sandbox has neither the key nor a route to port 22. Each server
+# accepts it only from 10.0.4.0/24 (`from=` in authorized_keys), the node
+# network a pod's LAN traffic leaves from:
+#   - root on pve, pve2 and Tower: one line added by hand (not Nix-managed);
+#   - root on datacron, gonkdroid, pitdroid, codecylinder and jdreier on
+#     holocron: nix_dots_2 modules/hermes-ssh-key.nix.
+# Delete that line (or the import) to take a host away. Host keys are pinned
+# below (ssh-keyscan from holocron, 2026-12-28): a changed key fails.
+#
+# No HTTPRoute; ingress from Hermes only, egress to these hosts on 22 only
+# (network-policies/ssh-mcp.yaml). Not Kargo-tracked: our own image, bump the
+# digest after a rebuild.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ssh-mcp
+  namespace: mcp-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword-store
+  target:
+    name: ssh-mcp
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        # OpenSSH wants the key file to end in a newline.
+        id_ed25519: "{{ .private_key | trim }}\n"
+  data:
+    - secretKey: private_key
+      remoteRef:
+        key: hermes-ssh
+        property: private_key
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ssh-mcp
+  namespace: mcp-system
+data:
+  ssh_config: |
+    Host pve
+      HostName 192.168.0.10
+      User root
+    Host pve2
+      HostName 192.168.0.11
+      User root
+    Host tower
+      HostName 10.0.0.12
+      User root
+    Host datacron
+      HostName 10.0.3.5
+      User root
+    Host pitdroid
+      HostName 10.0.1.31
+      User root
+    Host codecylinder
+      HostName 10.0.1.139
+      User root
+    Host gonkdroid
+      HostName 192.168.0.58
+      User root
+    Host holocron
+      HostName 192.168.0.57
+      User jdreier
+    Host *
+      IdentityFile /etc/ssh-mcp/key/id_ed25519
+      IdentitiesOnly yes
+      StrictHostKeyChecking yes
+      UserKnownHostsFile /etc/ssh-mcp/known_hosts
+      GlobalKnownHostsFile /dev/null
+      ForwardAgent no
+      ForwardX11 no
+      ConnectTimeout 10
+      ServerAliveInterval 30
+      ControlMaster no
+  known_hosts: |
+    192.168.0.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF+UlGCaaKyAopHtoLAw1PIKOVWIlI0M4Jo+eGF+TKAQ
+    192.168.0.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO6oA9soD7pkhU00xuEcGdvXgRdLQGtNkjCH0Tc3zIwM
+    10.0.0.12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN2ItHESBcf2Ik/+8cUYdJDp4r2ScD5c6M7M/SDSNEqH
+    10.0.3.5 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPSus7rqS0WkdZ/opC6xQU+Z4dQICMf/7aMKMnRUpmVf
+    10.0.1.31 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK6+vy3lNkaSDOhqUQN+a3tSdGh54WbmOpF1Y7TAhN5G
+    10.0.1.139 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKQ5TSMiX5RFkYDQiT/4w2Qo/T9l7Uwc25ddc8g+97vp
+    192.168.0.58 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDew4dNvtI1FsuvmC7OgGWXW6v8g2hr9FnYjK6qMg1Zq
+    192.168.0.57 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKXLOnYrejrfjt3t1dhk2+4aq+7JAL6sLDhYOsA/Lrq1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ssh-mcp
+  namespace: mcp-system
+  labels:
+    app: ssh-mcp
+  annotations:
+    configmap.reloader.stakater.com/reload: "ssh-mcp"
+    secret.reloader.stakater.com/reload: "ssh-mcp"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ssh-mcp
+  template:
+    metadata:
+      labels:
+        app: ssh-mcp
+    spec:
+      priorityClassName: platform-batch
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ssh-mcp
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/ssh-mcp:v0.1.0@sha256:c7cfc960346413927dceffa3faf22fa6dd7d295cdb7bb6cd495e08ecdd18e3d2
+          env:
+            - name: HOME
+              value: /tmp
+            - name: SSH_CONFIG
+              value: /etc/ssh-mcp/ssh_config
+            # What list_hosts tells Hermes, in this order.
+            - name: SSH_HOSTS
+              value: >-
+                pve=Proxmox host 192.168.0.10 (VMs Tower 100, datacron 103, codecylinder CT 105, pitdroid 120),
+                pve2=Proxmox host 192.168.0.11 on a Dell R710 with spinning disks (gonkdroid VM 121),
+                tower=Unraid 10.0.0.12: NFS for the cluster plus Plex and Jellyfin; read only unless James asked,
+                datacron=NixOS Postgres 18 server for every app (10.0.3.5; also serves 10.0.3.1 and 10.0.3.24),
+                pitdroid=NixOS GitHub Actions runners and Docker,
+                codecylinder=NixOS LXC running 1Password Connect and the Tailscale subnet router,
+                gonkdroid=NixOS GitHub Actions runners,
+                holocron=James's own Mac Studio workstation (user jdreier)
+            - name: MCP_ALLOWED_HOSTS
+              value: "ssh-mcp.mcp-system.svc.cluster.local:8000,ssh-mcp.mcp-system.svc:8000,ssh-mcp:8000"
+          ports:
+            - containerPort: 8000
+              name: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/ssh-mcp
+              readOnly: true
+            # Root-owned 0440 with group 10001 (fsGroup): ssh rejects a
+            # group-readable key only when it owns the file itself.
+            - name: key
+              mountPath: /etc/ssh-mcp/key
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: config
+          configMap:
+            name: ssh-mcp
+        - name: key
+          secret:
+            secretName: ssh-mcp
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ssh-mcp
+  namespace: mcp-system
+  labels:
+    app: ssh-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app: ssh-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP

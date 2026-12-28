@@ -14,8 +14,9 @@
 #
 # Derived from .claude/skills/cluster-triage/SKILL.md and
 # docs/okf/cluster/known-issues.md, rewritten for the tools Hermes actually has:
-# the MCP servers (read-only mcp__kubernetes__*, mcp__grafana__*,
-# mcp__argocd__*; approval-gated mcp__kubeops__* for cluster-remediate) and,
+# the MCP servers (mcp__kubernetes__*/mcp__kubemedia__* reads,
+# mcp__kubeops__* writes and approval-gated mcp__kubeopsgated__* deletes and
+# exec for cluster-remediate, mcp__grafana__*, mcp__argocd__*) and,
 # for gitops-fix, github-mcp-hermes (mcp__github__*); media-house-rules uses
 # arr-mcp (mcp__arr__*), approval-gated for writes.
 # Hermes has no repo checkout and no kubectl. gitops-fix restates the rules in
@@ -28,7 +29,7 @@ metadata:
 data:
   DESCRIPTION.md: |
     ---
-    description: Looking after James's homelab cluster (the-cluster) that Hermes runs on, through the in-cluster MCP servers; writes need James's approval.
+    description: Looking after James's homelab cluster (the-cluster) that Hermes runs on, through the in-cluster MCP servers; config changes go through git, deletes and exec need James's approval.
     ---
 
   cluster-health-check.md: |
@@ -195,8 +196,7 @@ data:
     Tower (Unraid VM 100) serves NFS. After it resets, running pods keep stale
     handles. Deleting the pod fixes most; some node + path combinations stay
     stale until the pod moves to another node. Moving it means cordoning a
-    node; use the cluster-remediate playbook (every write needs James's
-    approval). **Never propose resetting, loading or backing
+    node; use the cluster-remediate playbook. **Never propose resetting, loading or backing
     up to Tower**: it is hands-off without James's explicit go-ahead. Local
     storage (local-path, emptyDir) is not an acceptable fix either.
 
@@ -223,22 +223,22 @@ data:
     re-plans, so a fix merged to main does not reach the cluster until the
     operation is terminated. `mcp__argocd__get_application` shows the
     operation's revision and retry count; compare with the latest commit.
-    Terminating is James's action.
+    Terminate it through cluster-remediate (ArgoCD terminate recipe).
 
     ## Before proposing a fix
 
     - Name the evidence: tool, query, what came back, and when.
     - Prefer the git change (which file, roughly what) over any live action.
-    - Live operational fixes (cordon, delete a stuck pod, rollout restart) go
-      through cluster-remediate; each write waits for James's approval.
+    - Live operational fixes (cordon, delete a stuck pod, rollout restart,
+      scale, Kargo/ArgoCD remedies) go through cluster-remediate.
     - Say plainly when something needs James himself: hardware, Talos machine
-      config, Tower, terminating an ArgoCD operation.
+      config, Tower, and any delete or exec (those tools wait for him).
 
   cluster-remediate.md: |
     ---
     name: cluster-remediate
-    description: "Use to fix the-cluster live: cordon, delete, restart."
-    version: 1.1.0
+    description: "Use to fix the-cluster or vcluster-media live: cordon, restart, scale, delete a pod."
+    version: 2.0.0
     author: James (gitops_homelab_2_0)
     platforms: [linux]
     metadata:
@@ -249,22 +249,35 @@ data:
 
     # Fixing the-cluster live
 
-    You have two write tools, both on the `kubeops` MCP server, and every call
-    waits for James's approval:
+    You have the same cluster access a Claude thread has (James,
+    2026-12-28), on the-cluster and inside vcluster-media. Secret values are
+    hidden on both.
 
-    - `mcp__kubeops__pods_delete`: delete one pod. Its controller recreates it.
-    - `mcp__kubeops__resources_create_or_update`: server-side apply. RBAC
-      lets it change only `spec.unschedulable` on a Node and the pod template
-      of a Deployment, StatefulSet or DaemonSet. Anything else is refused.
-
-    Read with the read-only `kubernetes` server as usual.
+    - **Read anything**: `mcp__kubernetes__*` (the-cluster, every kind) and
+      `mcp__kubemedia__*` (vcluster-media's own API).
+    - **Change without asking** (git or ArgoCD can put these back):
+      `mcp__kubeops__resources_create_or_update` (server-side apply of any
+      object; a partial manifest is enough), `mcp__kubeops__resources_scale`,
+      `mcp__kubeops__pods_delete` (its controller recreates it). Inside the
+      vcluster: the same three tools on `mcp__kubemedia__`.
+    - **Ask James first, every time** (can't be undone):
+      `mcp__kubeopsgated__resources_delete`, `mcp__kubeopsgated__pods_exec`,
+      and the same on `mcp__kubemediagated__`. In an unattended run nobody can
+      approve, so the call is refused: report what you would have done, why,
+      and the exact object, and stop.
 
     ## Rules
 
-    - Only operational actions live: cordon/uncordon, delete a stuck pod,
-      rollout restart. **Every config change goes through git** (gitops-fix):
-      images, resources, env, replicas, NetworkPolicies, anything in a
-      manifest. ArgoCD self-heal reverts live edits anyway.
+    - **Git is the source of truth.** Every config change to something git
+      manages goes through gitops-fix: images, resources, env, replicas,
+      NetworkPolicies, RBAC, CRDs, policies, anything in a manifest. ArgoCD
+      self-heal reverts live edits anyway. Live writes are for operations
+      (cordon, delete a stuck pod, rollout restart, scale, the Kargo, ArgoCD
+      and Job remedies), for orphans nothing in git manages, and for
+      emergencies. When you change something git manages live, say so in the
+      report and open the gitops-fix PR in the same task.
+    - Never change RBAC, CRDs, Namespaces, PersistentVolumes, PVCs, Kyverno
+      policies or anything in `kube-system` live, even though you can.
     - Diagnose first (cluster-triage). Before each write, say in one line what
       you will change, why, and how you will know it worked.
     - **Re-check right before you act.** Re-read the pod (and node) state
@@ -338,8 +351,7 @@ data:
 
     ## ArgoCD sync
 
-    `mcp__argocdops__sync_application` syncs one Application (approval
-    each time). Use it when an app is OutOfSync and self-heal is not
+    `mcp__argocdops__sync_application` syncs one Application. Use it when an app is OutOfSync and self-heal is not
     retrying (a failed sync stays failed until the next commit), or right
     after James merges a fix. Check first with the read-only `argocd`
     tools: the app's operation state, its last sync error, and that `main`
@@ -738,8 +750,8 @@ data:
     # Kargo health
 
     For: "is Kargo OK", "why hasn't X bumped", a stuck or failed Promotion,
-    a Kargo bump PR that sits open. Reads are free; the four remedies at the
-    end are approval-gated.
+    a Kargo bump PR that sits open. Reads are free, and so are the four
+    remedies at the end (no approval needed).
 
     Kargo is the repo's version-bump bot. Warehouses watch images and charts;
     Stages (in Projects `addons`, `promises`, `workloads`) open PRs that move
@@ -787,10 +799,10 @@ data:
       scalar, with no trailing `# comment`. Breaking that fails the promotion
       silently.
 
-    ## Remedies (each approved by James)
+    ## Remedies
 
-    `mcp__kubeops__resources_create_or_update` can apply these, only in
-    namespaces `addons`, `promises` and `workloads`. Say first, in one line,
+    `mcp__kubeops__resources_create_or_update` applies these without asking,
+    in Kargo's project namespaces `addons`, `promises` and `workloads`. Say first, in one line,
     which Stage or Promotion, what is wrong and which remedy fits; then make
     the call. Re-read the object right before you act: if it has moved on,
     stop.
@@ -898,7 +910,69 @@ data:
       open PRs for Talos config; describe the change.
     - Never suggest rebooting a control-plane node while another one is
       unhealthy: two down is an etcd quorum loss.
-    - Cordon/uncordon goes through cluster-remediate, with approval.
+    - Cordon/uncordon goes through cluster-remediate.
+
+  server-ssh.md: |
+    ---
+    name: server-ssh
+    description: "Use to look at or fix one of James's servers: pve, pve2, tower, datacron, pitdroid, codecylinder, gonkdroid, holocron."
+    version: 1.0.0
+    author: James (gitops_homelab_2_0)
+    platforms: [linux]
+    metadata:
+      hermes:
+        tags: [SSH, Servers, Proxmox, Unraid, NixOS, Homelab]
+        related_skills: [cluster-triage, talos-node-health, gitops-fix]
+    ---
+
+    # James's servers over SSH
+
+    You reach the servers only through the `servers` tools, not your
+    terminal (it has no key and no route to them).
+
+    - `mcp__servers__list_hosts`: the servers and what each one is.
+    - `mcp__servers__ssh_read(host, command)`: one read-only command, run at
+      once. No pipes, redirects, `;` or `$`. Programs with write modes only
+      with their read subcommands (`systemctl status`, `docker ps`,
+      `qm list`, `zpool status`, ...). Paths that look like credentials are
+      refused. If it refuses, it says why.
+    - `mcp__serversgated__ssh_run(host, command)`: any command. James approves
+      every call; say in the same message what it changes and why. In an
+      unattended run nobody can approve, so it is refused: report what you
+      would run, then stop.
+
+    Never dress a change up as a read, or split it to get past the check.
+
+    | Host | What it is | Logs in as |
+    |---|---|---|
+    | pve | Proxmox 192.168.0.10: VMs Tower (100), datacron (103), codecylinder (CT 105), pitdroid (120) | root |
+    | pve2 | Proxmox 192.168.0.11, Dell R710, spinning disks: gonkdroid (121) | root |
+    | tower | Unraid 10.0.0.12: NFS for the cluster, Plex, Jellyfin, media | root |
+    | datacron | NixOS, Postgres 18 for every app | root |
+    | pitdroid | NixOS, GitHub Actions runners + Docker | root |
+    | codecylinder | NixOS LXC, 1Password Connect + Tailscale subnet router | root |
+    | gonkdroid | NixOS, GitHub Actions runners | root |
+    | holocron | James's Mac Studio workstation | jdreier |
+
+    ## Rules
+
+    - **Read first**, with ssh_read: `systemctl status <unit>`,
+      `journalctl -u <unit> -n 200`, `df -h`, `free -m`, `uptime`,
+      `docker ps`, `qm list`, `pct list`, `pvesm status`, `zpool status`.
+    - **NixOS hosts are configured in git** (JamesAtIntegratnIO/nix_dots_2,
+      `hosts/<name>/`). Never edit their files or install packages by hand:
+      propose a PR there. James deploys it.
+    - **Tower**: no bulk writes, no backups to it, no array or VM restarts.
+      It hung the cluster once (2026-11-05).
+    - **codecylinder runs 1Password Connect**: stopping it breaks every
+      secret in the cluster. Don't touch Connect, nginx or the container.
+    - **pve/pve2**: never stop, migrate or destroy a VM or container, or touch
+      storage or bridges, unless James asked for exactly that.
+    - **holocron is James's own Mac**: read only unless he asked.
+    - Never change `authorized_keys`, sshd or firewall settings anywhere.
+    - If a host refuses the key or reports a changed host key, stop and tell
+      James; never work around it.
+    - Name the host and command in your answer.
 
   media-house-rules.md: |
     ---
