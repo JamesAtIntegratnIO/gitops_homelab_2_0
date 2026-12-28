@@ -336,12 +336,16 @@ data:
         # identifier the lookup never matched the binding the first apply
         # made: every re-apply tried to create a duplicate ("policy, target,
         # order must make a unique set") and rolled the whole blueprint back.
-        # This policy is bound only here, so it identifies the binding.
+        # Identified by policy + order. Since 18-tiles-by-location the same
+        # policy is also bound to apps (orders 10 and 50), so policy alone
+        # matched an app binding, tried to move it onto this gate and rolled
+        # the blueprint back (2026-12-28). Order 0 of this policy is reserved
+        # for this gate: never bind it at order 0 anywhere else.
         identifiers:
           policy: !KeyOf not-home-policy
+          order: 0
         attrs:
           target: !KeyOf password-home-only-binding
-          order: 0
           enabled: true
           negate: false
           timeout: 30
@@ -2148,6 +2152,8 @@ data:
 
       # --- LAN-only applications: home network only ------------------------
       # Order 50 keeps clear of the group bindings (0-20) on the same target.
+      # Never bind integratn-client-not-home-network at order 0: 03 finds its
+      # password gate binding by (policy, order 0).
       - model: authentik_policies.policybinding
         identifiers:
           target: !Find [authentik_core.application, [slug, argocd]]
