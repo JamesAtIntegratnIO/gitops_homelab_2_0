@@ -60,6 +60,17 @@ alertmanager:
       - name
     # Certificate expiry is a ladder (expired > <3d > <14d > not-ready). Only
     # the most severe rung should reach Matrix for a given certificate.
+    # A Kargo stage whose verification Failed/Errored is also Verified=False,
+    # so KargoStageNotVerified fired as a second alert for the same stuck
+    # stage (2026-12-28: 5 stages -> 10 alerts). Keep the one that names the
+    # cause. NotVerified still fires on its own for any other reason.
+    - source_matchers:
+      - alertname = KargoVerificationFailed
+      target_matchers:
+      - alertname = KargoStageNotVerified
+      equal:
+      - namespace
+      - stage
     - source_matchers:
       - alertname = CertificateExpired
       target_matchers:
