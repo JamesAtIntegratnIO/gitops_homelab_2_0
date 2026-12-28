@@ -869,7 +869,7 @@ spec:
               to talos-pi5-1) and the pod's logs.
         - alert: HermesBackupStale
           expr: |
-            (time() - kube_cronjob_status_last_successful_time{namespace=~"hermes|cq", cronjob=~"hermes-backup|cq-backup"}) > 36 * 3600
+            (time() - kube_cronjob_status_last_successful_time{namespace=~"hermes|cq|license-desk", cronjob=~"hermes-backup|cq-backup|license-desk-backup"}) > 36 * 3600
           for: 30m
           labels:
             severity: warning
@@ -878,16 +878,17 @@ spec:
             summary: "No successful {{ $labels.cronjob }} in {{ $value | humanizeDuration }}"
             description: >-
               {{ $labels.namespace }}/{{ $labels.cronjob }} last succeeded more than 36h ago, so
-              the newest copy on datacron (/srv/backups/hermes, cq-server's under cq/) is
+              the newest copy on datacron (/srv/backups/hermes, cq-server's under cq/, the License desk's under
+              license-desk/) is
               old. Check `kubectl --context admin@the-cluster -n {{ $labels.namespace }} get jobs`
               and the job's log. A
               mount error means the datacron export (nix_dots_2 hosts/datacron/hermes-backup.nix)
               or the path from talos-pi5-1 to 10.0.3.5:2049.
         - alert: HermesBackupNeverSucceeded
           expr: |
-            kube_cronjob_info{namespace=~"hermes|cq", cronjob=~"hermes-backup|cq-backup"}
+            kube_cronjob_info{namespace=~"hermes|cq|license-desk", cronjob=~"hermes-backup|cq-backup|license-desk-backup"}
               unless on (namespace, cronjob)
-            kube_cronjob_status_last_successful_time{namespace=~"hermes|cq", cronjob=~"hermes-backup|cq-backup"}
+            kube_cronjob_status_last_successful_time{namespace=~"hermes|cq|license-desk", cronjob=~"hermes-backup|cq-backup|license-desk-backup"}
           for: 36h
           labels:
             severity: warning

@@ -1,0 +1,255 @@
+# ban-sync: CrowdSec's bans -> Cloudflare IP Access rules (action block) at
+# the account level, so a banned address is refused at the edge on every zone.
+# A bouncer of our own because CrowdSec's Worker bouncer does not fit the free
+# plan (KV writes capped at 1,000/day, Worker routes fail closed with error
+# 1027 once the daily request allowance runs out).
+#
+# Not a Cloudflare IP list: Cloudflare allows lists kept up to date from
+# CrowdSec one bulk update every 24 hours per account (429, code 10040), and
+# our bans last hours. IP Access rules are added and removed one at a time, up
+# to 50,000 per account on every plan.
+#
+# Every minute: all active decisions from LAPI (as bouncer `cloudflare`), bans
+# on IPs/ranges from this cluster's own detections and `cscli` (not the
+# community blocklist), then the missing rules are created and the expired ones
+# deleted. Only rules whose note is exactly NOTE are ever deleted; rules made by
+# hand are left alone. IPv6 addresses become their /64. Private addresses never
+# get here: CrowdSec's default whitelist ignores them.
+#
+# Python standard library only, on the official python image, so there is
+# nothing to build. Credentials: crowdsec-lapi (bouncer key, generated in
+# cluster) and crowdsec-cloudflare (1Password item cloudflare-crowdsec-sync, a
+# token with Account Firewall Access Rules Write).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ban-sync
+  namespace: crowdsec
+data:
+  ban-sync.py: |
+    """CrowdSec decisions -> Cloudflare IP Access rules.
+
+    Every INTERVAL seconds: read all active decisions from the CrowdSec LAPI as a
+    bouncer, keep bans on IPs and ranges from the allowed origins, then create the
+    block rules that are missing and delete the ones whose ban has ended. Standard
+    library only.
+    """
+
+    import ipaddress
+    import json
+    import os
+    import sys
+    import time
+    import urllib.error
+    import urllib.request
+
+    LAPI_URL = os.environ["LAPI_URL"].rstrip("/")
+    BOUNCER_KEY = os.environ["BOUNCER_KEY"]
+    CF_TOKEN = os.environ["CF_API_TOKEN"]
+    CF_API = os.environ.get("CF_API_URL", "https://api.cloudflare.com/client/v4")
+    RULES = f"/accounts/{os.environ['CF_ACCOUNT_ID']}/firewall/access_rules/rules"
+    # Marks the rules this program owns. Changing it orphans the existing ones.
+    NOTE = "crowdsec ban-sync"
+    ORIGINS = {o.strip() for o in os.environ.get("ORIGINS", "crowdsec,cscli").split(",") if o.strip()}
+    INTERVAL = int(os.environ.get("INTERVAL", "60"))
+    # Cloudflare allows 50,000 rules per account and 1,200 API calls per 5 minutes.
+    MAX_RULES = int(os.environ.get("MAX_RULES", "5000"))
+    MAX_CHANGES = int(os.environ.get("MAX_CHANGES", "150"))
+    # Prefix lengths an IP Access rule accepts.
+    PREFIXES = {4: (16, 24, 32), 6: (32, 48, 64)}
+    MAX_SPLIT = 256
+
+
+    def log(msg, **kw):
+        print(json.dumps({"msg": msg, **kw}), flush=True)
+
+
+    def http(method, url, headers, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as exc:
+            # The body says why (Cloudflare's error code and message).
+            detail = exc.read(500).decode(errors="replace")
+            raise RuntimeError(f"{method} HTTP {exc.code}: {detail}") from exc
+        return json.loads(raw) if raw else None
+
+
+    def cf(method, path, body=None):
+        out = http(method, CF_API + path, {"Authorization": f"Bearer {CF_TOKEN}"}, body)
+        if not out or not out.get("success"):
+            raise RuntimeError(f"cloudflare {method}: {out and out.get('errors')}")
+        return out
+
+
+    def to_networks(value):
+        """The networks to block for one decision, in sizes Cloudflare accepts: an
+        IPv6 address becomes its /64, an odd-sized range is split into the next
+        accepted size."""
+        net = ipaddress.ip_network(value, strict=False)
+        if net.version == 6 and net.prefixlen > 64:
+            net = net.supernet(new_prefix=64)
+        size = next(p for p in PREFIXES[net.version] if p >= net.prefixlen)
+        if 2 ** (size - net.prefixlen) > MAX_SPLIT:
+            raise ValueError("range too large")
+        return set(net.subnets(new_prefix=size))
+
+
+    def wanted():
+        out = http("GET", f"{LAPI_URL}/v1/decisions/stream?startup=true",
+                   {"X-Api-Key": BOUNCER_KEY}) or {}
+        nets = set()
+        for d in out.get("new") or []:
+            if d.get("type") != "ban" or d.get("origin") not in ORIGINS:
+                continue
+            if (d.get("scope") or "").lower() not in ("ip", "range"):
+                continue
+            try:
+                nets |= to_networks(d["value"])
+            except ValueError as exc:
+                log("skipping decision", value=d.get("value"), error=str(exc))
+        if len(nets) > MAX_RULES:
+            log("too many bans, truncating", count=len(nets), max=MAX_RULES)
+            nets = set(sorted(nets, key=str)[:MAX_RULES])
+        return nets
+
+
+    def current():
+        """(our rules as {network: rule id}, networks someone else has a rule for)"""
+        mine, others, page = {}, set(), 1
+        while True:
+            out = cf("GET", f"{RULES}?per_page=100&page={page}")
+            for r in out["result"]:
+                if r["configuration"]["target"] not in ("ip", "ip6", "ip_range"):
+                    continue
+                net = ipaddress.ip_network(r["configuration"]["value"], strict=False)
+                if r.get("notes") == NOTE:
+                    mine[net] = r["id"]
+                else:
+                    others.add(net)
+            if page >= (out.get("result_info") or {}).get("total_pages", 1):
+                return mine, others
+            page += 1
+
+
+    def rule(net):
+        single = net.version == 4 and net.prefixlen == 32
+        return {
+            "mode": "block",
+            "notes": NOTE,
+            "configuration": {
+                "target": "ip" if single else "ip_range",
+                "value": str(net.network_address) if single else str(net),
+            },
+        }
+
+
+    def sync():
+        want = wanted()
+        mine, others = current()
+        # Cloudflare refuses a second rule for the same address, so one made by
+        # hand (block or allow) wins.
+        changes = [("POST", RULES, net) for net in sorted(want - set(mine) - others, key=str)]
+        changes += [("DELETE", f"{RULES}/{mine[net]}", net) for net in sorted(set(mine) - want, key=str)]
+        done = {"POST": 0, "DELETE": 0}
+        failed = 0
+        for method, path, net in changes[:MAX_CHANGES]:
+            try:
+                cf(method, path, rule(net) if method == "POST" else None)
+                done[method] += 1
+            except (OSError, RuntimeError, ValueError) as exc:
+                failed += 1
+                log("change failed", method=method, value=str(net), error=str(exc))
+        log("synced" if changes else "in sync", bans=len(want), added=done["POST"],
+            removed=done["DELETE"], failed=failed, pending=max(0, len(changes) - MAX_CHANGES))
+
+
+    def main():
+        while True:
+            try:
+                sync()
+            except (OSError, RuntimeError, KeyError, ValueError) as exc:
+                log("sync failed", error=str(exc))
+            time.sleep(INTERVAL)
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ban-sync
+  namespace: crowdsec
+  labels:
+    app.kubernetes.io/name: ban-sync
+  annotations:
+    # Restart when either Secret changes.
+    secret.reloader.stakater.com/reload: "crowdsec-lapi,crowdsec-cloudflare"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ban-sync
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ban-sync
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ban-sync
+          image: mirror.gcr.io/library/python:3.13-alpine3.22@sha256:e81548ac35b07a3bd4805f275107592ef458b1e893c0e04d45aedaa19416cca5
+          command: ["python3", "-I", "/app/ban-sync.py"]
+          env:
+            - name: LAPI_URL
+              value: http://crowdsec-service.crowdsec.svc.cluster.local:8080
+            - name: BOUNCER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crowdsec-lapi
+                  key: bouncerKeyCloudflare
+            - name: CF_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crowdsec-cloudflare
+                  key: token
+            # The IntegratnIO Cloudflare account (public; same value as
+            # var.account_id in IntegratnIO/infrastructure sites).
+            - name: CF_ACCOUNT_ID
+              value: 48c3b529371f46df78fd25553d626906
+            - name: ORIGINS
+              value: crowdsec,cscli
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: script
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: ban-sync

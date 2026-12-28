@@ -51,7 +51,7 @@ else:
         keep = ("state", "needs_attention", "parked_profiles", "last_heartbeat", "active_agents",
                 "metrics", "requests", "tokens", "latency_p95", "platforms", "errors", "pid", "started_at")
         if isinstance(x, dict):
-            return {k: (pick(v, depth+1) if depth < 3 else "...") for k, v in x.items()
+            return {k: (pick(v, depth+1) if depth < 4 else "...") for k, v in x.items()
                     if depth > 0 or any(s in k for s in keep)}
         return x
     print(json.dumps(pick(d), indent=1, default=str)[:4000])
@@ -65,7 +65,10 @@ files = sorted(glob.glob("/opt/data/logs/agent.log*"), reverse=True)
 line_re = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ (\w+)(?: \[[^\]]*\])? ([\w.]+): (.*)$")
 levels = collections.Counter(); sigs = collections.Counter(); first = last = None
 watch = {
-  "mcp keepalive failed": r"keepalive failed",
+  # The reconnect line only: the follow-on "connection marked suspect (keepalive
+  # failed ...)" line counted every event twice.
+  "mcp keepalive failed": r"keepalive failed, triggering reconnect",
+  "mcp servers parked": r"reconnection attempts, parking",
   "mcp circuit breaker": r"rejected the last \d+ calls",
   "turns cut by restart": r"Gateway drain timed out",
   # One per gateway stop (rollout, Reloader, liveness); v0.23 logs no start line to match.
@@ -140,4 +143,5 @@ section "local skills Hermes wrote itself (/opt/data/skills)"
 hx sh -c 'find /opt/data/skills -name SKILL.md -newer /opt/data/config.yaml 2>/dev/null | head -20; find /opt/data/skills -name SKILL.md | wc -l'
 
 section "upstream releases"
-gh release list -R NousResearch/hermes-agent -L 5 2>/dev/null || echo "gh unavailable"
+# Stable only: nightly canaries push every stable release out of a short list.
+gh release list -R NousResearch/hermes-agent --exclude-pre-releases -L 5 2>/dev/null || echo "gh unavailable"

@@ -171,7 +171,8 @@ hubble on both from the start (the node-scrape policy covers any worker). Runboo
 All three Pis carry `node.integratn.tech/arch=arm64:NoSchedule`, so a pod needs
 the toleration to land on one. Two things supply it.
 
-**By hand, in the manifest.** hermes, cq-server and arr-mcp each set
+**By hand, in the manifest.** hermes, cq-server, arr-mcp and the License desk
+(2026-12-27, for local-nvme) each set
 `nodeSelector: node.integratn.tech/board: rpi5` and tolerate the taint; promtail
 and loki-canary tolerate it too. On 2026-11-08 `talos-pi5-1` was running
 hermes (namespace `hermes`), cq-server (`cq`) and arr-mcp (`mcp-system`).[^arm64-image-check]

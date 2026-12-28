@@ -9,7 +9,7 @@ datacron's Postgres (`10.0.3.1`). It is plain manifests.
 |---|---|
 | `deployment.yaml` | the 5Gi `mealie-data` PVC (`config-nfs-client`, `Prune=false`), the Deployment (one replica, `Recreate`) and the Service `mealie.mealie.svc.cluster.local:9000` |
 | `externalsecret.yaml` | `mealie-db`: the `POSTGRES_*` variables, from the 1Password item `mealie-db-connection` |
-| `httproute.yaml` | `mealie.cluster.integratn.tech`, LAN only, **no authentik forward-auth** (it would block API tokens and the mobile apps) |
+| `httproute.yaml` | `mealie.integratn.tech`, from the Cloudflare tunnel, behind Cloudflare Access; and `mealie.cluster.integratn.tech`, LAN only, **no authentik forward-auth** (it would block API tokens and the mobile apps) |
 
 Elsewhere: the namespace and its NetworkPolicies are in
 [`network-policies/mealie.yaml`](../network-policies/mealie.yaml), including the
@@ -50,7 +50,7 @@ these exist the pod crashloops and nothing else is affected.
   `deployment.yaml`.
 - **The arm64 allowlist.** Not listed, so the pod stays on the control-plane
   nodes (and never lands on the Pi 5).
-- **OKF.** `docs/okf/log.md` and `addons/addon-inventory.md` have no entry yet.
+- **OKF.** `docs/okf/addons/addon-inventory.md` has no entry yet.
 
 ## Running it
 

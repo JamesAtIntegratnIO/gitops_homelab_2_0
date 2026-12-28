@@ -49,7 +49,7 @@ spec:
 # move, and a stale list fails as a tunnel that silently stops reconnecting.
 # Every private range is excepted, which is what keeps this rule from being a
 # way into the LAN -- the connectors reach the cluster only through
-# allow-umami-egress below.
+# the origin rules below.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -108,15 +108,25 @@ spec:
         - protocol: TCP
           port: 3000
 ---
-# authentik, at auth.integratn.tech (IntegratnIO/infrastructure, sites):
-# http://authentik-server.authentik.svc.cluster.local:80, which is the server
-# pod's 9000. Straight to the Service, never the LAN gateway, so the tunnel
-# cannot reach the LAN-only admin host. The other half is
-# authentik-server-ingress in authentik.yaml.
+# The media apps away from home: sonarr.integratn.tech and radarr.integratn.tech
+# (IntegratnIO/infrastructure, sites) go straight to the apps' synced Services
+# in vcluster-media (sonarr-x-media-x-vcluster-media :8989,
+# radarr-x-media-x-vcluster-media :7878), never to the vcluster's gateway, so
+# the tunnel cannot reach the LAN routes that leave /api open to key holders.
+# Every request that gets here has passed Cloudflare Access (authentik sign-in,
+# group media-management) and cloudflared's own check of the Access token, and
+# the paths that hand out API keys, backups and logs answer 404 at the edge.
+# Selected by pod and target port: the synced pods keep the app's labels. The
+# other half is allow-cloudflared-ingress in vcluster-media.yaml.
+#
+# Bazarr and SABnzbd are NOT here on purpose: Bazarr's UI loads
+# /api/system/settings on every page, which returns the Sonarr/Radarr API keys
+# and the subtitle providers' passwords in clear, and SABnzbd's UI is mostly
+# its config (Usenet server logins, API and NZB keys).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-authentik-egress
+  name: allow-media-apps-egress
   namespace: cloudflared
 spec:
   podSelector:
@@ -128,11 +138,53 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: authentik
+              kubernetes.io/metadata.name: vcluster-media
           podSelector:
             matchLabels:
-              app.kubernetes.io/name: authentik
-              app.kubernetes.io/component: server
+              app.kubernetes.io/name: sonarr
+              vcluster.loft.sh/managed-by: vcluster-media
       ports:
         - protocol: TCP
-          port: 9000
+          port: 8989
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vcluster-media
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: radarr
+              vcluster.loft.sh/managed-by: vcluster-media
+      ports:
+        - protocol: TCP
+          port: 7878
+---
+# auth.integratn.tech through the gateway (since 2026-11-27): the tunnel's
+# authentik rule names
+# http://nginx-gateway-nginx.nginx-gateway.svc.cluster.local:80, the data
+# plane's port 80 (listener `tunnel`). The gateway admits port 80 from anyone
+# (allow-nginx-dataplane in nginx-gateway.yaml), so this is the only half
+# needed. The old direct path to authentik-server :9000 was removed once the
+# infrastructure apply moved the tunnel rule here: the tunnel must not bypass
+# the gateway's edge checks (country, Cf-Ray, admin paths) or CrowdSec's log.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-nginx-gateway-egress
+  namespace: cloudflared
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nginx-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nginx-gateway-nginx
+      ports:
+        - protocol: TCP
+          port: 80

@@ -85,12 +85,21 @@ data:
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
           client_type: confidential
+          # authentik 2026.8 refuses every grant a provider does not list.
+          grant_types:
+            - authorization_code
+            - refresh_token
           client_id: !Context client_id
           client_secret: !Context client_secret
           redirect_uris:
             - url: https://mealie.cluster.integratn.tech/login
               matching_mode: strict
             - url: https://mealie.cluster.integratn.tech/login?direct=1
+              matching_mode: strict
+            # Away from home, behind Cloudflare Access (mealie/httproute.yaml).
+            - url: https://mealie.integratn.tech/login
+              matching_mode: strict
+            - url: https://mealie.integratn.tech/login?direct=1
               matching_mode: strict
           signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
           # By name, not by scope_name: two mappings now have scope_name

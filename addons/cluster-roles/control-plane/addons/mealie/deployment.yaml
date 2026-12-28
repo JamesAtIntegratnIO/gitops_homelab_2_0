@@ -87,9 +87,15 @@ spec:
           env:
             - name: DB_ENGINE
               value: postgres
-            # Used for links and the OIDC callback (/login).
+            # "/", not an address: Mealie answers on two names (LAN and
+            # mealie.integratn.tech, httproute.yaml), and with no host here it
+            # builds the OIDC callback (/login) from the name the browser used.
+            # A fixed host would send people away from home to the LAN name.
+            # Links in notifications and calendar feeds have no host as a
+            # result. Do not remove the variable: Mealie's default is
+            # http://localhost:8080.
             - name: BASE_URL
-              value: https://mealie.cluster.integratn.tech
+              value: /
             # Accounts are created by an admin or by signing in with authentik,
             # not by the login page.
             - name: ALLOW_SIGNUP
