@@ -7,3 +7,4 @@
 * [Hermes Agent](hermes.md) - Nous Research's Hermes Agent on the Pi 5 worker, Anthropic API, state on local NVMe.
 * [configarr](configarr.md) - the daily CronJob that reconciles Sonarr/Radarr custom formats and quality profiles from the TRaSH-Guides.
 * [JellyPlex-Watched](jellyplex-watched.md) - the hourly CronJob syncing watched/in-progress state between Plex (boboysdadda) and Jellyfin (root).
+* [Terrakube](terrakube.md) - OpenTofu runs for IntegratnIO/infrastructure, authentik sign-in via Dex, state in R2, 1Password via a read-only Connect token.

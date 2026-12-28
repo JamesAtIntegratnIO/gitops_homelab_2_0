@@ -1,0 +1,100 @@
+# authentik Blueprint ConfigMap: Terrakube's sign-in. Its own ConfigMap, listed
+# in authentik/values.yaml (blueprints.configMaps), the way Mealie's is.
+#
+# The client is Terrakube's Dex (terrakube/values.yaml, dex.config.connectors),
+# not Terrakube itself: Terrakube -> Dex -> authentik. Dex calls back to
+#   https://terrakube-api.cluster.integratn.tech/dex/callback
+#
+# Client id and secret come from the 1Password item `generated-terrakube-oidc`
+# (fields `client-id`, `client-secret`; created once by the PushSecret in
+# terrakube-extras/secrets.yaml) through the ExternalSecret in
+# authentik-terrakube-secret.yaml and the TERRAKUBE_CLIENT_* env in
+# values.yaml. Dex reads the SAME item (terrakube-extras, terrakube-dex-oidc).
+#
+# Who may sign in: `authentik Admins` only (binding at the bottom). The group
+# names travel in the `groups` claim; Terrakube makes `authentik Admins` its
+# admin group (security.adminGroup). Add another binding here, and a team of
+# the same name in Terrakube, to let anyone else in.
+#
+# authentik applies changes to this file by itself, on its own timer (up to
+# about an hour after ArgoCD syncs it).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-blueprints-terrakube
+  namespace: authentik
+data:
+  16-terrakube-provider.yaml: |
+    # Authentik Blueprint: Terrakube (Dex) OAuth2 Provider (confidential client)
+    version: 1
+    metadata:
+      name: terrakube-provider
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    context:
+      client_id: !Env TERRAKUBE_CLIENT_ID
+      client_secret: !Env TERRAKUBE_CLIENT_SECRET
+    entries:
+      - model: authentik_providers_oauth2.scopemapping
+        identifiers:
+          name: Terrakube Groups Scope
+          scope_name: groups
+        id: groups-scope
+        attrs:
+          expression: |
+            return {
+              "groups": [group.name for group in user.ak_groups.all()],
+            }
+
+      - model: authentik_providers_oauth2.oauth2provider
+        identifiers:
+          name: terrakube-provider
+        id: terrakube-provider
+        attrs:
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+          client_type: confidential
+          # authentik 2026.8 refuses every grant a provider does not list.
+          grant_types:
+            - authorization_code
+            - refresh_token
+          client_id: !Context client_id
+          client_secret: !Context client_secret
+          redirect_uris:
+            - url: https://terrakube-api.cluster.integratn.tech/dex/callback
+              matching_mode: strict
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "profile"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [name, "Terrakube Groups Scope"]]
+          include_claims_in_id_token: true
+          issuer_mode: per_provider
+          sub_mode: hashed_user_id
+          access_code_validity: minutes=10
+          access_token_validity: minutes=60
+          refresh_token_validity: days=30
+
+      - model: authentik_core.application
+        identifiers:
+          slug: terrakube
+        id: terrakube-app
+        attrs:
+          name: Terrakube
+          provider: !KeyOf terrakube-provider
+          open_in_new_tab: true
+          launch_url: https://terrakube.cluster.integratn.tech
+          group: Platform Services
+          meta_description: OpenTofu runs for the infrastructure repo
+          policy_engine_mode: any
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf terrakube-app
+          group: !Find [authentik_core.group, [name, "authentik Admins"]]
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30

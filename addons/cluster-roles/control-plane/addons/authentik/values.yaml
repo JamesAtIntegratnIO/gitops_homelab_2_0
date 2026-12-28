@@ -179,6 +179,20 @@ global:
           name: authentik-specmarshal-oidc
           key: client-secret
           optional: true
+    # Terrakube's Dex client (authentik-blueprints-terrakube). `optional: true`
+    # for Mealie's reason.
+    - name: TERRAKUBE_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: authentik-terrakube-oidc
+          key: client-id
+          optional: true
+    - name: TERRAKUBE_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: authentik-terrakube-oidc
+          key: client-secret
+          optional: true
     # Google OAuth credentials for social login source
     - name: GOOGLE_CLIENT_ID
       valueFrom:
@@ -239,6 +253,8 @@ blueprints:
     - authentik-blueprints-cloudflare-access
     # Specmarshal's OIDC sign-in provider and application
     - authentik-blueprints-specmarshal
+    # Terrakube's sign-in (its Dex is the OIDC client)
+    - authentik-blueprints-terrakube
   secrets: []
 
 # Server (API/Frontend) configuration
