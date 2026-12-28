@@ -87,7 +87,10 @@ data:
           launch_url: https://terrakube.cluster.integratn.tech
           group: Platform Services
           meta_description: OpenTofu runs for the infrastructure repo
-          policy_engine_mode: any
+          # `all`: the admin group binding below AND the home-network binding
+          # in 18-tiles-by-location.yaml. Under `any`, the home binding alone
+          # would let anyone at home in.
+          policy_engine_mode: all
 
       - model: authentik_policies.policybinding
         identifiers:

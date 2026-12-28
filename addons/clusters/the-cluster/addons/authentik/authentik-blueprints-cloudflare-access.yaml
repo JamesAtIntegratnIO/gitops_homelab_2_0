@@ -103,9 +103,9 @@ data:
           access_token_validity: minutes=5
           refresh_token_validity: hours=12
 
-      # Not a tile in the user's library: it is the sign-in behind two other
-      # addresses, not something to open. `blank://blank` is authentik's way
-      # of hiding an application there.
+      # Not a tile in the user's library: it is the sign-in behind other
+      # addresses, not something to open. The tiles for those addresses are in
+      # 18-tiles-by-location.yaml (authentik-blueprints-configmap).
       - model: authentik_core.application
         identifiers:
           slug: cloudflare-access
@@ -116,7 +116,9 @@ data:
         attrs:
           name: Apps away from home
           provider: !KeyOf cloudflare-access-provider
-          meta_launch_url: blank://blank
+          # blank://blank stopped hiding apps in 2026.5 (only apps that had it
+          # at that upgrade were migrated); meta_hide is the setting now.
+          meta_hide: true
           meta_icon: /static/dist/assets/images/apps/sonarr.svg
           meta_description: >-
             Cloudflare Access sign-in for sonarr.integratn.tech,
