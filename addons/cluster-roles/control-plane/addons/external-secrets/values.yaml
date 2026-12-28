@@ -1,0 +1,12 @@
+# Host cluster only (cluster_role control-plane). The addon itself is defined
+# in environments/production and also targets vclusters, so metrics are
+# switched on here rather than in its valuesObject.
+#
+# Until this existed nothing scraped external-secrets: a 55-hour
+# onepassword-store outage (2026-12-16..19) raised no alert. The chart's
+# ServiceMonitors (controller, webhook, cert-controller) are picked up by
+# Prometheus's empty serviceMonitorSelector, and the namespace already admits
+# monitoring on 8080 (network-policies/external-secrets.yaml). Alerts on these
+# metrics live in platform-alerts (group platform.secrets).
+serviceMonitor:
+  enabled: true
