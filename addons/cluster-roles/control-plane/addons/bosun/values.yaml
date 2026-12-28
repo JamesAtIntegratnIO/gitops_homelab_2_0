@@ -85,7 +85,12 @@ llm:
   # only question was "does a local model work at all"; now that Bosun is being
   # asked to EXPLAIN a rendered diff and not merely classify it, the larger
   # model is worth the latency -- nothing waits on this call.
-  model: qwen/qwen3.8-27b
+  #
+  # 2026-12-28: incoai/Qwen3.8-27B-Splash, the 27B build kept in LM Studio on
+  # the workstation. qwen/qwen3.8-27b is no longer downloaded there, and every
+  # triage logged "could not reach the model". LM Studio loads this one on
+  # demand when a request names it.
+  model: incoai/Qwen3.8-27B-Splash
   # Generous: a local model reasoning over a 15k-token chart diff takes
   # minutes, and nothing is waiting on it.
   timeout: 10m
