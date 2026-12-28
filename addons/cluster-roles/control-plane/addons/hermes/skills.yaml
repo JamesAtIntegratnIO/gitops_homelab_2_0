@@ -819,12 +819,16 @@ data:
     - **Refresh** a Warehouse so it polls now: annotation
       `kargo.akuity.io/refresh: "<now, RFC3339>"`. This does not re-run a
       Promotion.
-    - **Re-promote** Freight that already has a terminal Promotion (one
-      transient error stopped the Stage): create
-      `{apiVersion: kargo.akuity.io/v1alpha1, kind: Promotion, metadata:
-      {name: <stage>-hermes-<yyyymmddhhmm>, namespace: <ns>}, spec: {stage:
-      <stage>, freight: <freight name>}}`. Use the Freight the Stage last
-      tried, never an older one: that would be a downgrade.
+    - **Re-promote: not through kubeops.** Never create a Promotion with
+      `resources_create_or_update`. It writes by server-side apply (a PATCH
+      to a name you choose), Kargo's defaulting webhook always rewrites a new
+      Promotion's name to `<stage>.<ulid>.<freight[:7]>`, and the API server
+      stores the object under the URL name anyway, so the controller never
+      finds it and the Stage blocks behind it (2026-12-28,
+      cert-manager-vcluster). Until Hermes has a Kargo API path for this,
+      report the Stage and the exact Freight (the one the Stage last tried,
+      never an older one: that would be a downgrade) and hand James
+      `kargo promote --project <ns> --stage <stage> --freight <freight>`.
 
     Never delete a Promotion, Stage, Freight or Warehouse; you cannot, and a
     gap in history hides what happened. Config fixes (a pin layout, a
