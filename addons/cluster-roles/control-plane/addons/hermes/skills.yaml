@@ -908,6 +908,68 @@ data:
       unhealthy: two down is an etcd quorum loss.
     - Cordon/uncordon goes through cluster-remediate.
 
+  server-ssh.md: |
+    ---
+    name: server-ssh
+    description: "Use to look at or fix one of James's servers: pve, pve2, tower, datacron, pitdroid, codecylinder, gonkdroid, holocron."
+    version: 1.0.0
+    author: James (gitops_homelab_2_0)
+    platforms: [linux]
+    metadata:
+      hermes:
+        tags: [SSH, Servers, Proxmox, Unraid, NixOS, Homelab]
+        related_skills: [cluster-triage, talos-node-health, gitops-fix]
+    ---
+
+    # James's servers over SSH
+
+    You reach the servers only through the `servers` tools, not your
+    terminal (it has no key and no route to them).
+
+    - `mcp__servers__list_hosts`: the servers and what each one is.
+    - `mcp__servers__ssh_read(host, command)`: one read-only command, run at
+      once. No pipes, redirects, `;` or `$`. Programs with write modes only
+      with their read subcommands (`systemctl status`, `docker ps`,
+      `qm list`, `zpool status`, ...). Paths that look like credentials are
+      refused. If it refuses, it says why.
+    - `mcp__serversgated__ssh_run(host, command)`: any command. James approves
+      every call; say in the same message what it changes and why. In an
+      unattended run nobody can approve, so it is refused: report what you
+      would run, then stop.
+
+    Never dress a change up as a read, or split it to get past the check.
+
+    | Host | What it is | Logs in as |
+    |---|---|---|
+    | pve | Proxmox 192.168.0.10: VMs Tower (100), datacron (103), codecylinder (CT 105), pitdroid (120) | root |
+    | pve2 | Proxmox 192.168.0.11, Dell R710, spinning disks: gonkdroid (121) | root |
+    | tower | Unraid 10.0.0.12: NFS for the cluster, Plex, Jellyfin, media | root |
+    | datacron | NixOS, Postgres 18 for every app | root |
+    | pitdroid | NixOS, GitHub Actions runners + Docker | root |
+    | codecylinder | NixOS LXC, 1Password Connect + Tailscale subnet router | root |
+    | gonkdroid | NixOS, GitHub Actions runners | root |
+    | holocron | James's Mac Studio workstation | jdreier |
+
+    ## Rules
+
+    - **Read first**, with ssh_read: `systemctl status <unit>`,
+      `journalctl -u <unit> -n 200`, `df -h`, `free -m`, `uptime`,
+      `docker ps`, `qm list`, `pct list`, `pvesm status`, `zpool status`.
+    - **NixOS hosts are configured in git** (JamesAtIntegratnIO/nix_dots_2,
+      `hosts/<name>/`). Never edit their files or install packages by hand:
+      propose a PR there. James deploys it.
+    - **Tower**: no bulk writes, no backups to it, no array or VM restarts.
+      It hung the cluster once (2026-11-05).
+    - **codecylinder runs 1Password Connect**: stopping it breaks every
+      secret in the cluster. Don't touch Connect, nginx or the container.
+    - **pve/pve2**: never stop, migrate or destroy a VM or container, or touch
+      storage or bridges, unless James asked for exactly that.
+    - **holocron is James's own Mac**: read only unless he asked.
+    - Never change `authorized_keys`, sshd or firewall settings anywhere.
+    - If a host refuses the key or reports a changed host key, stop and tell
+      James; never work around it.
+    - Name the host and command in your answer.
+
   media-house-rules.md: |
     ---
     name: media-house-rules

@@ -700,6 +700,33 @@ data:
             - "cart_link"
           resources: false
           prompts: false
+      # SSH to James's servers through ssh-mcp (mcp-system/ssh-mcp.yaml, our
+      # own image, images/ssh-mcp; James, 2026-12-28). He chose "SSH through
+      # gated read/run tools": `servers` holds list_hosts and ssh_read (one
+      # command from a read-only allow-list, checked in the server), so it
+      # runs unattended; `serversgated` holds ssh_run (any command), trust
+      # untrusted, so James approves every call and an unattended run is
+      # refused. Same URL, as with kubeops/kubeopsgated. The key is only in
+      # the ssh-mcp pod. Skill: server-ssh.
+      servers:
+        url: "http://ssh-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "full"
+        timeout: 120
+        tools:
+          include:
+            - "list_hosts"
+            - "ssh_read"
+          resources: false
+          prompts: false
+      serversgated:
+        url: "http://ssh-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "untrusted"
+        timeout: 620
+        tools:
+          include:
+            - "ssh_run"
+          resources: false
+          prompts: false
     # ---- Features, 2026-11-07. Only free ones that need no key beyond
     # Anthropic and send nothing to Nous. Already on by default in v0.23.0 and
     # left alone: memory and user profile, skills, session_search, cron (the
@@ -1089,6 +1116,10 @@ spec:
             - name: skills
               mountPath: /opt/hermes-skills/homelab/talos-node-health/SKILL.md
               subPath: talos-node-health.md
+              readOnly: true
+            - name: skills
+              mountPath: /opt/hermes-skills/homelab/server-ssh/SKILL.md
+              subPath: server-ssh.md
               readOnly: true
             - name: skills
               mountPath: /opt/hermes-skills/homelab/knowledge-memory/SKILL.md

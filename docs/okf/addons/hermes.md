@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-12-28T20:15:00Z }
+generated: { by: claude-code, at: 2026-12-28T20:30:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -376,6 +376,43 @@ create/update/delete and resource actions are refused by ArgoCD. Hermes
 includes only `sync_application`, `trust: untrusted`, and cluster-remediate
 says when a sync is appropriate. Token: 1Password `argocd-hermes-ops`/`token`
 (`argocd account generate-token --account hermes-ops`).
+
+# Servers over SSH
+
+James asked on 2026-12-28 for Hermes to reach all of his servers, holocron
+included. When asked how risky commands should wait for him, he chose gated
+tools over plain SSH from the terminal. Hermes's command review only stops
+commands it recognises, and it let `qm stop`, `pct destroy` and file writes
+through.
+
+`ssh-mcp` in `mcp-system` (our image, `images/ssh-mcp`) holds Hermes's own
+key, `hermes@the-cluster` (1Password item `hermes-ssh`). Hermes reaches it
+through two entries:
+
+| Entry | Tools | Asks James? |
+|---|---|---|
+| `servers` | `list_hosts`, `ssh_read` | no |
+| `serversgated` | `ssh_run` | every call; refused in unattended runs |
+
+`ssh_read` runs one command from an allow-list, checked in the server. It
+allows no shell syntax, and programs with write modes only with their read
+subcommands (`systemctl status`, `docker ps`, `qm list`, `zpool status`).
+It refuses flags that write or follow, and paths that look like
+credentials. `ssh_run` runs anything, exactly as written.
+
+- **Who logs in**: root on pve, pve2, tower, datacron, pitdroid,
+  codecylinder and gonkdroid, and jdreier on holocron. These are the same
+  accounts Claude threads use. On pve, pve2 and Tower the key was added to
+  root's `authorized_keys` by hand. The other hosts get it from nix_dots_2
+  `modules/hermes-ssh-key.nix`. Every host accepts the key only from
+  `10.0.4.0/24`, the node network a pod's LAN traffic leaves from.
+- **Host keys are pinned** in the ConfigMap. A changed host key fails.
+- **Network**: only Hermes may call ssh-mcp, and ssh-mcp may reach only the
+  eight addresses on port 22 (`network-policies/ssh-mcp.yaml`). The terminal
+  sandbox has neither the key nor a route to port 22.
+- **Rules** are in the `server-ssh` skill: NixOS changes go through a
+  nix_dots_2 PR, nothing that writes to Tower, never touch 1Password Connect
+  on codecylinder, and holocron is read-only unless James asked.
 
 # Talos (read-only)
 
