@@ -1,9 +1,12 @@
 # prometheus-pve-exporter (github.com/prometheus-pve/prometheus-pve-exporter):
-# the Proxmox VE host at 192.168.0.10 as pve_* metrics -- the node, every guest
-# (up, onboot, CPU, memory) and every storage pool. Credentials are the same
-# read-only API token the landing page's Proxmox widget uses
-# (externalsecret.yaml). Prometheus calls /pve?target=... through the
-# ServiceMonitor below; the exporter itself holds no state.
+# both Proxmox VE hosts as pve_* metrics -- the node, every guest (up, onboot,
+# CPU, memory) and every storage pool. Two containers, one per host, each with
+# its own read-only API token (externalsecret.yaml), so a bad token on one
+# cannot blank the other: `exporter` for pve (192.168.0.10, the landing page's
+# token) on 9221, `exporter-pve2` for pve2 (the R710, 192.168.0.11) on 9222.
+# They are two standalone Proxmox installs, not a PVE cluster. Prometheus calls
+# /pve?target=... through the ServiceMonitor below and labels each instance
+# `proxmox` or `pve2`; the exporters hold no state.
 #
 # The Deployment stays the FIRST document in this file: Kargo rewrites its
 # image line in place (target `pve-exporter` in kargo-projects/values.yaml).
@@ -17,7 +20,7 @@ metadata:
   annotations:
     # Stakater Reloader rolls this Deployment when the credentials Secret
     # changes (read through envFrom, once, at start).
-    secret.reloader.stakater.com/reload: "pve-exporter"
+    secret.reloader.stakater.com/reload: "pve-exporter,pve2-exporter"
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -81,8 +84,54 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+        - name: exporter-pve2
+          image: docker.io/prompve/prometheus-pve-exporter:3.12.0@sha256:e49466559449074596e762dd09c9a76c9be9b6a1ffacf7bc8ceb827169cb180e
+          # The default is [::]:9221; the pod network is IPv4 only.
+          args:
+            - --web.listen-address=0.0.0.0:9222
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # PVE_USER being set is what makes the exporter read its config
+          # from the environment instead of /etc/prometheus/pve.yml.
+          envFrom:
+            - secretRef:
+                name: pve2-exporter
+          env:
+            # Proxmox serves its own self-signed certificate.
+            - name: PVE_VERIFY_SSL
+              value: "false"
+          ports:
+            - name: http-pve2
+              containerPort: 9222
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          # Not /pve: a liveness probe must never depend on Proxmox answering.
+          readinessProbe:
+            tcpSocket:
+              port: http-pve2
+            periodSeconds: 30
+          livenessProbe:
+            tcpSocket:
+              port: http-pve2
+            initialDelaySeconds: 10
+            periodSeconds: 60
+          volumeMounts:
+            - name: tmp-pve2
+              mountPath: /tmp
       volumes:
         - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp-pve2
           emptyDir:
             sizeLimit: 16Mi
 ---
@@ -102,8 +151,13 @@ spec:
       port: 9221
       targetPort: http
       protocol: TCP
+    - name: http-pve2
+      port: 9222
+      targetPort: http-pve2
+      protocol: TCP
 ---
-# job="pve-exporter" (the Service name). instance is rewritten to `proxmox`,
+# job="pve-exporter" (the Service name). instance is rewritten to `proxmox`
+# (pve) or `pve2`,
 # so alerts and the landing page name the host rather than the exporter pod.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -128,3 +182,14 @@ spec:
       relabelings:
         - targetLabel: instance
           replacement: proxmox
+    - port: http-pve2
+      path: /pve
+      params:
+        target: ["192.168.0.11"]
+        cluster: ["1"]
+        node: ["1"]
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - targetLabel: instance
+          replacement: pve2

@@ -38,11 +38,15 @@ spec:
       ports:
         - protocol: TCP
           port: 9221
+        - protocol: TCP
+          port: 9222
   egress:
-    # The Proxmox VE API.
+    # The Proxmox VE API on pve and on pve2 (the R710).
     - to:
         - ipBlock:
             cidr: 192.168.0.10/32
+        - ipBlock:
+            cidr: 192.168.0.11/32
       ports:
         - protocol: TCP
           port: 8006

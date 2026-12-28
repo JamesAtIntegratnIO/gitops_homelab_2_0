@@ -139,18 +139,21 @@ class H(BaseHTTPRequestHandler):
             if q=="github_runner_busy": return self.send(vec([({"host":h,"runner":r},1 if r in ("specmarshal","specmarshal-2") and h=="holocron" else 0) for h in R for r in R[h]]))
             if q.startswith("sum by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},5),({"host":"gonkdroid"},4)]))
             if q.startswith("count by (host)"): return self.send(vec([({"host":"holocron"},5),({"host":"pitdroid"},6),({"host":"gonkdroid"},4)]))
+        if 'up{job="pve-exporter"}' in q:
+            return self.send(vec([] if fresh else [({"instance":"proxmox"},1),({"instance":"pve2"},1)]))
         if "pve_" in q:
-            if fresh: return self.send(vec([]) if not "or vector(0)" in q else vec([({},0)]))
-            if q.startswith("min(pve_up"): return self.send(vec([({},1)]))
-            if q.startswith('pve_up{id=~"node'): return self.send(vec([({"id":"node/pve"},1)]))
-            if "pve_cpu_usage_ratio" in q: return self.send(vec([({"id":"node/pve"},22.0)]))
-            if "pve_memory_usage_bytes" in q: return self.send(vec([({"id":"node/pve"},83.0)]))
-            if q.startswith('pve_up{id=~"(qemu|lxc)'): return self.send(vec([({"id":"qemu/100","name":"pitdroid"},1),({"id":"qemu/101","name":"homeassistant"},1),({"id":"lxc/200","name":"old-test"},0),({"id":"qemu/102","name":"onetwo"},0),({"id":"qemu/103","name":"datacron"},1),({"id":"lxc/105","name":"codecylinder"},1),({"id":"qemu/109","name":"beckys-vm"},0)]))
-            if q.startswith("pve_onboot_status"): return self.send(vec([({"id":"qemu/100"},1),({"id":"qemu/101"},1),({"id":"qemu/102"},1)]))
-            if "pve_disk_usage_bytes" in q: return self.send(vec([({"id":"storage/pve/local"},41.0),({"id":"storage/pve/local-lvm"},91.0)]))
-            if q.startswith("count(pve_up{id=~\"(qemu|lxc)/.+\"} == 1)") or "== 1) or vector" in q: return self.send(vec([({},2)]))
-            if "and on (id)" in q: return self.send(vec([({},1)]))
-            if q.startswith("count(pve_up"): return self.send(vec([({},4)]))
+            if fresh: return self.send(vec([]))
+            P,P2={"instance":"proxmox"},{"instance":"pve2"}
+            if q.startswith('pve_up{id=~"node'): return self.send(vec([({**P,"id":"node/pve"},1),({**P2,"id":"node/pve2"},1)]))
+            if "pve_cpu_usage_ratio" in q: return self.send(vec([({**P,"id":"node/pve"},22.0),({**P2,"id":"node/pve2"},38.0)]))
+            if "pve_memory_usage_bytes" in q: return self.send(vec([({**P,"id":"node/pve"},83.0),({**P2,"id":"node/pve2"},61.0)]))
+            G=[(P,"qemu/100","pitdroid",1,1),(P,"qemu/101","homeassistant",1,1),(P,"lxc/200","old-test",0,0),(P,"qemu/102","onetwo",0,1),(P,"qemu/103","datacron",1,1),(P,"lxc/105","codecylinder",1,1),(P,"qemu/109","beckys-vm",0,0),(P2,"qemu/121","gonkdroid",1,1)]
+            if q.startswith('pve_up{id=~"(qemu|lxc)'): return self.send(vec([({**i,"id":g,"name":n},u) for i,g,n,u,o in G]))
+            if q.startswith("pve_onboot_status"): return self.send(vec([({**i,"id":g},1) for i,g,n,u,o in G if o]))
+            if "pve_disk_usage_bytes" in q: return self.send(vec([({**P,"id":"storage/pve/local"},41.0),({**P,"id":"storage/pve/local-lvm"},91.0),({**P2,"id":"storage/pve2/local-lvm"},12.0),({**P2,"id":"storage/pve2/vd1-thin"},4.0)]))
+            if q.startswith("count by (instance) (pve_up{id=~\"(qemu|lxc)/.+\"} == 1)"): return self.send(vec([(P,5),(P2,1)]))
+            if q.startswith("count by (instance) ((pve_up"): return self.send(vec([(P,1)]))
+            if q.startswith("count by (instance) (pve_up"): return self.send(vec([(P,7),(P2,1)]))
         if "unpoller" in q:
             if fresh: return self.send(vec([]) if not "or vector(0)" in q else vec([({},0)]))
             if 'up{job="unpoller"}' in q: return self.send(vec([({},1)]))
