@@ -4,7 +4,7 @@ title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
 status: active
-generated: { by: claude-code, at: 2026-12-29T01:40:00Z }
+generated: { by: claude-code, at: 2026-12-29T02:00:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -52,7 +52,7 @@ personal account as well as IntegratnIO.
 |---|---|---|---|
 | infrastructure | `sites`, `dns`, `github-organization` | IntegratnIO/infrastructure `/<name>` | OpenTofu 1.13.11 |
 | mexican-train | `mexican-train` | JamesAtIntegratnIO/mexican-train `/terraform` | Terraform 1.15.8 |
-| specmarshal-registry | `worker-production` | IntegratnIO/specmarshal-registry `/terraform/worker` | OpenTofu 1.13.11 |
+| specmarshal-registry | `worker-production` | IntegratnIO/specmarshal-registry `/terraform/worker/production` | OpenTofu 1.13.11 |
 
 Every root reads its token through the 1Password provider (`inra-repo-cloudflare-api-token`,
 `github-organization-token`). The states came from GCS / R2 on 2026-12-28; those
@@ -62,18 +62,26 @@ apply: infrastructure PR 22 (sites, job 12). Out of scope: infrastructure
 `bootstrap` (local state, makes the GCS bucket), specmarshal-registry `r2`
 (retired) and the registry worker's dev deployment (still GCS, from the Mac).
 
-**specmarshal-registry worker** (production only, added 2026-12-28): the root
-hashes a Node-built bundle the executor can't build, so it runs only through
-the registry's own PR workflows (`terrakube-plan.yml`, `/merge` in
-`terrakube-merge.yml`, action `.github/actions/terrakube-tofu`). The runner
-builds the bundle in the sandbox image, adds production's tfvars, the
-1Password token files and a `cloud_override.tf`, and uploads the checkout as a
-CLI-driven run (the workspace folder makes tofu upload from the repo root).
-UI-started runs fail: the VCS clone has no bundle. Cloudflare token: account
-token `specmarshal-registry Cloudflare API token` (1Password homelab, section
-`tofu`, field `api_token`; Workers Editor, R2 Storage Write, Account Settings
-Read, and Workers Routes/DNS Write + Zone Read on integratn.io). State came
-from GCS `specmarshal-registry/worker-production` (serial 11, kept as backup).
+**specmarshal-registry worker** (production only; commit-pinned runs since
+2026-12-29, registry PRs 82–84): the worker ships a Node-built bundle the
+executor can't build, so CI builds it and Terrakube fetches it by commit. The
+registry action `.github/actions/terrakube-run` builds the bundle in the pinned
+sandbox image, uploads it to R2 bucket `specmarshal-registry-bundles` at
+`<commit>/index.js` (30-day expiry), and creates a Terrakube job through the API
+with `overrideBranch` and `commitId`. The executor checks out that commit and
+writes `commitHash.info` at the clone root. The `production` root reads it and
+fetches the bundle with the `aws` provider against R2, so the run records the
+real commit. `terrakube-plan.yml` plans each PR (template Plan) and posts a plan
+fingerprint. `terrakube-apply.yml` runs on the push to main from the merge button
+(template "PR merge apply"), and approves the job only if its plan fingerprint
+matches the one posted for the PR head. Otherwise the job waits for a person.
+A UI-started run of a commit with no uploaded bundle has nothing to deploy.
+Tokens: account token `specmarshal-registry Cloudflare API token` (1Password homelab,
+section `tofu`, field `api_token`) deploys. Account token `specmarshal-registry
+bundle upload` (R2 object edit on the bundles bucket only; item of the same
+name, section `tofu`, and repo secrets `R2_BUNDLES_*`) uploads and reads
+bundles. State came from GCS `specmarshal-registry/worker-production` (serial
+11, kept as backup). First commit-pinned apply: job 63, commit 777fcb6.
 
 ## OPA policy sets
 
