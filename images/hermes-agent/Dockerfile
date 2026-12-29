@@ -51,6 +51,28 @@ RUN set -eu; \
 # at the cluster's Talos version; bump it with the nodes.
 FROM ghcr.io/siderolabs/talosctl:v1.13.12@sha256:9c68c786022cfa4da7672c6379e9b217c2593034ee52be1ff5bd73d6ed8e0131 AS talosctl
 
+# hermes-mobile-app-connector, the official plugin the Hermes mobile apps
+# (iOS/Android) pair with for push notifications (2026-12-29). Hermes would
+# normally fetch it from its plugin catalog at boot, but we run with
+# security.allow_lazy_installs: false, so it is baked in here at the exact
+# commit Hermes v1.0.8's own catalog pins (plugin-catalog/
+# hermes-mobile-app-connector.yaml: version 2.0.4, sha below). Its one Python
+# dependency, cryptography 50.x, is already in the upstream venv (50.0.2).
+# The hermes Deployment's init container copies it into /opt/data/plugins at
+# every start and config.yaml lists it under plugins.enabled. Bump the commit
+# and version together.
+FROM docker.io/library/golang:1.27.1-bookworm@sha256:8d48e12ec56735e9358640898b9d9b9fcca110612ed8a5567438c0a1baa24e66 AS mobile
+ARG MOBILE_CONNECTOR_VERSION=2.0.4
+ARG MOBILE_CONNECTOR_COMMIT=104633dfa7e0f3a8e9fe20462ddc7dd3f16c0060
+RUN set -eu; \
+    git init -q /src && cd /src; \
+    git fetch -q --depth 1 https://github.com/NousResearch/hermes-official-plugins.git "$MOBILE_CONNECTOR_COMMIT"; \
+    git checkout -q FETCH_HEAD; \
+    grep -qx "version: \"$MOBILE_CONNECTOR_VERSION\"" hermes-mobile-app-connector/plugin.yaml; \
+    mkdir -p /out; \
+    cp -r hermes-mobile-app-connector /out/; \
+    rm -rf /out/hermes-mobile-app-connector/tests
+
 # The base is pinned by digest; bump it together with the tag in the hermes
 # Deployment's comments (addons/cluster-roles/control-plane/addons/hermes/).
 FROM docker.io/nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
@@ -89,6 +111,19 @@ RUN /usr/local/bin/cq --version
 
 COPY --from=talosctl /talosctl /usr/local/bin/talosctl
 RUN /usr/local/bin/talosctl version --client --short
+
+# The mobile connector (stage `mobile` above), root-owned and read-only. The
+# check loads it the way the gateway does, from a throwaway HERMES_HOME with
+# lazy installs off, and fails the build unless Hermes lists it as enabled.
+COPY --from=mobile /out/hermes-mobile-app-connector /opt/hermes-plugins/hermes-mobile-app-connector
+RUN set -eu; \
+    chmod -R a+rX,go-w /opt/hermes-plugins; \
+    export HERMES_HOME=/tmp/hermes-plugin-check; mkdir -p "$HERMES_HOME/plugins"; \
+    cp -r /opt/hermes-plugins/hermes-mobile-app-connector "$HERMES_HOME/plugins/"; \
+    printf 'security:\n  allow_lazy_installs: false\nplugins:\n  enabled:\n    - hermes-mobile-app-connector\n' > "$HERMES_HOME/config.yaml"; \
+    env -u PYTHONPATH COLUMNS=200 /opt/hermes/.venv/bin/hermes plugins list > /tmp/plugins.txt 2>&1 || { cat /tmp/plugins.txt; exit 1; }; \
+    grep -E 'hermes-mobile-app-connector +│ +enabled' /tmp/plugins.txt; \
+    rm -rf "$HERMES_HOME" /tmp/plugins.txt /root/.cache
 
 # sshd for the terminal sandbox (addons/.../hermes/hermes-sandbox.yaml,
 # 2026-12-28): the same image runs a second pod, where Hermes's terminal runs
