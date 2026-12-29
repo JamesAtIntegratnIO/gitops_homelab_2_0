@@ -52,9 +52,18 @@ nameLabel: kargo-projects
 # healthy measurements to pass. It costs 3 minutes of wall clock on the happy
 # path, which is free: verification runs after the merge is already deployed
 # and gates only the Stage's next promotion.
+#
+# 2026-12-28: still too short. github-mcp went Healthy 10 min after its run
+# started and cilium 20 min (its DaemonSet rolls across every node, Pis
+# included); both sat Verified=False for a week. Chart 0.2.4 adds
+# consecutiveSuccessLimit, so the run now ends Successful at the third
+# healthy measurement in a row: a healthy app passes at 3m + 3m = 6 min
+# (faster than the old fixed 11), and a slow one gets up to 3m + 27 failed
+# measurements = 30 min. Executed by Argo Rollouts (v1.11 here; v1.8+ needed).
 verification:
-  count: 8
-  failureLimit: 5
+  count: 30
+  failureLimit: 27
+  consecutiveSuccessLimit: 3
 
 # Hand opened pull requests to Bosun. Without this the agent runs
 # and Kargo never calls it -- enabling the addon alone deploys a service with
