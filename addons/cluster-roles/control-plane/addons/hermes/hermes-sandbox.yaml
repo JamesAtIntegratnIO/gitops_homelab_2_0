@@ -202,7 +202,7 @@ spec:
               mountPath: /opt/data
       containers:
         - name: sshd
-          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1@sha256:de28d1c82b9825088934c182d72400f80df45f3154003cb2fe21427f3b0b08ee
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4@sha256:3cfba92e37f0a79233122179f551a7dda86e850020a6e342b9159a621f57ea32
           command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/hermes-sandbox/sshd_config"]
           securityContext:
             allowPrivilegeEscalation: false
