@@ -74,10 +74,15 @@ deschedulerPolicy:
             # kargo too (2026-12-28): the controller and webhook server were
             # evicted at 19:30Z and 20:00Z, each time dropping in-flight
             # promotions and verifications for a move that frees nothing.
+            # vcluster-media too (2026-12-29): the tenant's synced pods live
+            # here, and evicting its ArgoCD repo-server at :01 and :31 flipped
+            # argocd-vcluster-vcluster-media to Degraded every half hour, which
+            # is what its Kargo verification measures.
             evictableNamespaces:
               exclude:
                 - mcp-system
                 - kargo
+                - vcluster-media
             thresholds:
               cpu: 20
               memory: 20
