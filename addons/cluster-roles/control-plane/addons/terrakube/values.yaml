@@ -198,6 +198,54 @@ executor:
         secretKeyRef:
           name: terrakube-op-connect
           key: token
+  # OPA, for the policy sets (Rego in IntegratnIO/infrastructure policies/).
+  # The executor looks for opa in ~/.terrakube/bin/opa/<version>/<os>_<arch>/
+  # first and only downloads it when it is missing (OpaBinaryService). On a
+  # fresh pod the first plan runs every policy set in parallel, they all
+  # download at once, and the sets that start opa while it is still being
+  # written fail with "Text file busy" and are silently skipped (seen
+  # 2026-12-29, still so in 2.34.4). So the binary is put there before the
+  # executor starts. Keep the tag's version equal to the executor's default
+  # OPA version (1.20.2 in 2.34.x) or to the sets' opa_version.
+  initContainers:
+    - name: install-opa
+      image: docker.io/openpolicyagent/opa:1.20.2-static-debug@sha256:b4894f98af98c55d5a08a1534c247a4384b08a03f269451dcfc080b0614d3779
+      command: ["/busybox/sh", "-c"]
+      args:
+        - |
+          set -eu
+          case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+          dir="/opa-cache/1.20.2/linux_${arch}"
+          mkdir -p "$dir"
+          cp /opa "$dir/opa"
+          chmod 0755 "$dir/opa"
+          "$dir/opa" version | head -1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 64Mi
+      volumeMounts:
+        - name: opa-cache
+          mountPath: /opa-cache
+  volumes:
+    - name: opa-cache
+      emptyDir:
+        sizeLimit: 256Mi
+  volumeMounts:
+    - name: opa-cache
+      mountPath: /home/cnb/.terrakube/bin/opa
   podAnnotations:
     # A new Connect token is only picked up by a new pod.
     reloader.stakater.com/auto: "true"

@@ -4,7 +4,7 @@ title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
 status: active
-generated: { by: claude-code, at: 2026-12-28T23:20:00Z }
+generated: { by: claude-code, at: 2026-12-29T00:55:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -74,6 +74,28 @@ token `specmarshal-registry Cloudflare API token` (1Password homelab, section
 `tofu`, field `api_token`; Workers Editor, R2 Storage Write, Account Settings
 Read, and Workers Routes/DNS Write + Zone Read on integratn.io). State came
 from GCS `specmarshal-registry/worker-production` (serial 11, kept as backup).
+
+## OPA policy sets
+
+Terrakube's native policy sets (2.34.0+) check every plan, UI and CLI-driven
+alike, before apply. The Rego lives in `IntegratnIO/infrastructure`
+`policies/` (bundles `guardrails`, `change-safety`, `cloudflare-baseline`,
+`github-baseline`, with tests); the sets are global in org `integratn`.
+James chose (2026-12-29): guardrails hard_mandatory, change-safety
+soft_mandatory (override team `authentik Admins`), both baselines advisory.
+
+- The executor runs `opa` from `~/.terrakube/bin/opa/<version>/linux_<arch>/`
+  and downloads it only when missing. The `install-opa` init container puts
+  1.20.2 there, because on a fresh pod the parallel first download races and
+  the sets that lose fail with "Text file busy".
+- A set whose `opa` cannot run is logged as `[ERROR] Failed to run OPA binary`
+  and skipped: the plan still passes. A set whose repo cannot be cloned counts
+  as a hard violation at any level.
+- Shadow enforcement reports 0 on an advisory set (upstream: advisory relabels
+  every violation as a warning before the shadow count).
+- Re-check a workspace's last plan without running tofu:
+  `POST /policy/v1/organization/<org>/workspace/<ws>/evaluation`. A nightly job
+  (02:00) does that for every workspace.
 
 ## First install gotcha
 
