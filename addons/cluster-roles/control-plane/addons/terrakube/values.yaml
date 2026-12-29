@@ -210,7 +210,8 @@ executor:
   initContainers:
     - name: install-opa
       image: docker.io/openpolicyagent/opa:1.20.2-static-debug@sha256:b4894f98af98c55d5a08a1534c247a4384b08a03f269451dcfc080b0614d3779
-      command: ["/busybox/sh", "-c"]
+      # The debug image is a Wolfi base with busybox at /bin/sh (no /busybox).
+      command: ["/bin/sh", "-c"]
       args:
         - |
           set -eu
