@@ -245,9 +245,10 @@ executor:
       resources:
         requests:
           cpu: 10m
-          memory: 32Mi
-        limits:
           memory: 64Mi
+        limits:
+          # cp of the 63 MB binary was OOMKilled once at 64Mi (2026-12-29).
+          memory: 128Mi
       volumeMounts:
         - name: opa-cache
           mountPath: /opa-cache
