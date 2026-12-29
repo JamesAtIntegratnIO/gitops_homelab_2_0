@@ -1,0 +1,14 @@
+# The identity of an ephemeral executor pod (one Kubernetes Job per Terrakube
+# run, terrakube/values.yaml api.ephemeralExecution). Terrakube names it with
+# the Terrakube variable EPHEMERAL_CONFIG_SERVICE_ACCOUNT (README.md).
+#
+# It exists so that the pod does NOT run as the namespace's `default` account
+# with a token mounted: an OpenTofu workspace runs code from a pull request,
+# and that code has no business talking to the Kubernetes API. No Role is
+# bound to it, and no token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: terrakube-ephemeral-executor
+  namespace: terrakube
+automountServiceAccountToken: false

@@ -181,6 +181,45 @@ api:
   env:
     - name: JAVA_TOOL_OPTIONS
       value: "-XX:MaxDirectMemorySize=64m"
+    # api.ephemeralExecution.backoffLimit is only rendered when it is truthy,
+    # so 0 has to be set here. Kubernetes' default is 6 retries, and a retried
+    # pod would run a step again: never for an apply.
+    - name: ExecutorEphemeralBackoffLimit
+      value: "0"
+  # --- Ephemeral executors: one Kubernetes Job per run ---
+  # A run in the executor Deployment dies with that pod, so a rollout or a
+  # restart in the middle of an apply kills the apply (registry job 70,
+  # 2026-12-29). With this on, the API starts a Job for each step instead,
+  # from the executor image below, and nothing restarts it.
+  #
+  # It is switched on per workspace (or for the whole organization) by the
+  # Terrakube variable TERRAKUBE_ENABLE_EPHEMERAL_EXECUTOR=true, together with
+  # the EPHEMERAL_CONFIG_* variables that give the pod its config map, labels,
+  # service account and memory. Those live in Terrakube, not here; the list
+  # is in terrakube-extras/README.md. A workspace without them still runs in
+  # the Deployment.
+  #
+  # The chart's configMapName and podAnnotations are not read by 2.34.3, which
+  # is why the config map goes through a Terrakube variable too.
+  serviceAccountName: terrakube-api
+  ephemeralExecution:
+    enabled: true
+    # The executor's own Secrets plus the Connect settings, copied in as files
+    # (emptyDirSecret). The executor reads and shreds them; the image's
+    # entrypoint first puts OP_CONNECT_HOST and OP_CONNECT_TOKEN in the
+    # environment for OpenTofu (images/terrakube-executor).
+    secretName:
+      - terrakube-generated
+      - terrakube-executor-external
+      - terrakube-op-connect
+    emptyDirSecret: true
+    initSecretImage: "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+    # Far longer than any run here; it only stops a hung one.
+    activeDeadlineSeconds: "3600"
+    # Long enough to read a failed pod's log before the Job is deleted.
+    ttlSecondsAfterFinished: "900"
+    # OpenTofu gets this long after SIGTERM to release its state lock.
+    terminationGracePeriodSeconds: "120"
   resources:
     requests:
       cpu: 100m
@@ -189,10 +228,13 @@ api:
       memory: 1536Mi
 
 # --- Executor --------------------------------------------------------------------
-# One pod, one job at a time: plenty for one infrastructure repo.
+# One pod, one job at a time, for workspaces that are not ephemeral. The same
+# image is what the ephemeral Jobs run (the chart passes image:version to the
+# API). It is Terrakube's executor plus opa and an entrypoint, built from
+# images/terrakube-executor; bump it there, then the digest here.
 executor:
-  image: docker.io/azbuilder/executor
-  version: "2.34.3@sha256:815bade5764fad24a293157516ad87f5fb611d129020b6facfdca42c75be82ff"
+  image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/terrakube-executor
+  version: "2.34.3-opa1.20.2@sha256:0c12538f357dfade3eff42762424450a97101430e92050e6ddfd461a136bc476"
   initSecretImage: "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
   existingSecret: true
   # Files in /etc/terrakube/secrets, read by the executor at start and then
@@ -208,57 +250,9 @@ executor:
       valueFrom:
         secretKeyRef:
           name: terrakube-op-connect
-          key: token
-  # OPA, for the policy sets (Rego in IntegratnIO/infrastructure policies/).
-  # The executor looks for opa in ~/.terrakube/bin/opa/<version>/<os>_<arch>/
-  # first and only downloads it when it is missing (OpaBinaryService). On a
-  # fresh pod the first plan runs every policy set in parallel, they all
-  # download at once, and the sets that start opa while it is still being
-  # written fail with "Text file busy" and are silently skipped (seen
-  # 2026-12-29, still so in 2.34.4). So the binary is put there before the
-  # executor starts. Keep the tag's version equal to the executor's default
-  # OPA version (1.20.2 in 2.34.x) or to the sets' opa_version.
-  initContainers:
-    - name: install-opa
-      image: docker.io/openpolicyagent/opa:1.20.2-static-debug@sha256:b4894f98af98c55d5a08a1534c247a4384b08a03f269451dcfc080b0614d3779
-      # The debug image is a Wolfi base with busybox at /bin/sh (no /busybox).
-      command: ["/bin/sh", "-c"]
-      args:
-        - |
-          set -eu
-          case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
-          dir="/opa-cache/1.20.2/linux_${arch}"
-          mkdir -p "$dir"
-          cp /opa "$dir/opa"
-          chmod 0755 "$dir/opa"
-          "$dir/opa" version | head -1
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop: [ALL]
-        seccompProfile:
-          type: RuntimeDefault
-      resources:
-        requests:
-          cpu: 10m
-          memory: 64Mi
-        limits:
-          # cp of the 63 MB binary was OOMKilled once at 64Mi (2026-12-29).
-          memory: 128Mi
-      volumeMounts:
-        - name: opa-cache
-          mountPath: /opa-cache
-  volumes:
-    - name: opa-cache
-      emptyDir:
-        sizeLimit: 256Mi
-  volumeMounts:
-    - name: opa-cache
-      mountPath: /home/cnb/.terrakube/bin/opa
+          key: OP_CONNECT_TOKEN
+  # OPA for the policy sets is in the image, where the executor looks before
+  # downloading it (images/terrakube-executor/README.md says why that matters).
   podAnnotations:
     # A new Connect token is only picked up by a new pod.
     reloader.stakater.com/auto: "true"
