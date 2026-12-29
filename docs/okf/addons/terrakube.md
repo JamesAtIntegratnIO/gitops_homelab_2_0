@@ -4,7 +4,7 @@ title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
 status: active
-generated: { by: claude-code, at: 2026-12-29T02:00:00Z }
+generated: { by: claude-code, at: 2026-12-29T03:30:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -93,9 +93,11 @@ James chose (2026-12-29): guardrails hard_mandatory, change-safety
 soft_mandatory (override team `authentik Admins`), both baselines advisory.
 
 - The executor runs `opa` from `~/.terrakube/bin/opa/<version>/linux_<arch>/`
-  and downloads it only when missing. The `install-opa` init container puts
-  1.20.2 there, because on a fresh pod the parallel first download races and
-  the sets that lose fail with "Text file busy".
+  and downloads it only when missing. Our executor image
+  (`images/terrakube-executor`) has 1.20.2 there already, because on a fresh
+  pod the parallel first download races and the sets that lose fail with
+  "Text file busy". It replaced an init container, which an ephemeral Job
+  cannot have.
 - A set whose `opa` cannot run is logged as `[ERROR] Failed to run OPA binary`
   and skipped: the plan still passes. A set whose repo cannot be cloned counts
   as a hard violation at any level.
@@ -124,6 +126,21 @@ step marked failed and nobody having rejected it (jobs 59 and 60, 2026-12-29).
 The step's name is overwritten with "Error sending to executor: … 202
 Accepted". `JAVA_TOOL_OPTIONS=-XX:MaxDirectMemorySize=64m` on the API fixes it.
 
+## Ephemeral executors
+
+An executor rollout at 02:27 on 2026-12-29 killed registry job 70 mid-plan:
+a run in the executor Deployment dies with its pod, and the chart offers no
+grace period or preStop hook. James chose ephemeral executors: the API starts
+one Kubernetes Job per step, from the same image, and a rollout no longer
+touches a running apply. It is switched on per workspace by Terrakube
+variables (`TERRAKUBE_ENABLE_EPHEMERAL_EXECUTOR` and the `EPHEMERAL_CONFIG_*`
+set, listed in the extras README), because 2.34.3 ignores the chart's
+`configMapName` and `podAnnotations`. The Job gets its Secrets only as files,
+so the image's entrypoint lifts `OP_CONNECT_HOST`/`OP_CONNECT_TOKEN` into the
+environment for OpenTofu. `backoffLimit` is 0 through an env var, because the
+chart drops a falsy value and Kubernetes would otherwise retry an apply six
+times.
+
 ## Known limits
 
 - No webhook-driven PR plans: 2.34.3 builds webhook URLs from the private
@@ -131,4 +148,4 @@ Accepted". `JAVA_TOOL_OPTIONS=-XX:MaxDirectMemorySize=64m` on the API fixes it.
   the homelab runners instead, through Terrakube's job API (IntegratnIO/infrastructure
   README, "Plans and applies from pull requests").
 - Dex in memory: a Dex restart signs everyone out.
-- One executor replica, one job at a time.
+- One executor replica, one job at a time, for workspaces that are not yet ephemeral.

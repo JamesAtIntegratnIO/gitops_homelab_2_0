@@ -37,6 +37,44 @@ The executor's own secrets (R2 keys, signing keys) are mounted as files the
 executor reads at start and then deletes (`emptyDirSecret`), so OpenTofu
 cannot read those.
 
+An ephemeral executor Job (below) cannot be given environment variables, so
+it gets `terrakube-op-connect` as files with the rest of its Secrets, and the
+executor image's entrypoint reads `OP_CONNECT_HOST` and `OP_CONNECT_TOKEN`
+into the environment before the executor starts and shreds the files
+(`images/terrakube-executor`). The token is never a Terrakube variable.
+
+## Ephemeral executors: one Kubernetes Job per run
+
+A run inside the executor Deployment dies with that pod, so a rollout in the
+middle of an apply kills the apply. With ephemeral execution the API starts a
+Job for each step (plan, apply) from the same executor image, and nothing
+restarts it. `api.ephemeralExecution` in `terrakube/values.yaml` sets the
+chart side: RBAC for the API, the image, the Secrets, `backoffLimit` 0 (a
+retried pod would run an apply twice), a one-hour deadline, and 15 minutes
+before a finished Job is deleted.
+
+Terrakube 2.34.3 reads the rest from Terrakube **variables** (category ENV),
+on a workspace or as organization global variables. They also reach
+OpenTofu's environment, which is harmless. None of them is secret:
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `TERRAKUBE_ENABLE_EPHEMERAL_EXECUTOR` | `true` | switches the workspace to Jobs |
+| `EPHEMERAL_CONFIG_ENVFROM_CONFIG_MAP` | `terrakube-executor-config` | the executor's settings (API URL, R2 bucket, Valkey) |
+| `EPHEMERAL_CONFIG_LABELS` | `app.kubernetes.io/component=terrakube-ephemeral-executor` | the network policies select on it |
+| `EPHEMERAL_CONFIG_SERVICE_ACCOUNT` | `terrakube-ephemeral-executor` | no Kubernetes token in a pod that runs PR code |
+| `EPHEMERAL_CPU_REQUEST` | `100m` | |
+| `EPHEMERAL_MEMORY_REQUEST` | `768Mi` | same as the Deployment |
+| `EPHEMERAL_MEMORY_LIMIT` | `2Gi` | same as the Deployment |
+
+A workspace without `TERRAKUBE_ENABLE_EPHEMERAL_EXECUTOR` still runs in the
+Deployment. Watch a run with
+`kubectl --context admin@the-cluster -n terrakube get jobs -l terrakube.io/workspace=<id>`.
+Two things will not work: the label must not be `terrakube-executor` (the
+Deployment's Service would send the API's calls to the Job), and an
+ephemeral pod is not restarted on failure, so a node going away mid-apply
+still fails that run, but it is the only thing that does.
+
 ## Before merging
 
 Merging is the deploy; the API migrates its database on start and crashloops

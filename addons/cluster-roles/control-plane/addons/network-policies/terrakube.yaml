@@ -5,6 +5,10 @@
 # Pods, by label:
 #   api       app.kubernetes.io/component: terrakube-api       :8080
 #   executor  app.kubernetes.io/component: terrakube-executor  :8090
+#   job       app.kubernetes.io/component: terrakube-ephemeral-executor
+#             (one pod per run, a Job the API creates; the label is the
+#             Terrakube variable EPHEMERAL_CONFIG_LABELS, terrakube-extras/
+#             README.md). Everything the executor may do, it may do.
 #   ui        app.kubernetes.io/component: terrakube-ui        :8080
 #   dex       app.kubernetes.io/name: dex                      :5556
 #   valkey    app.kubernetes.io/name: valkey                   :6379
@@ -104,8 +108,10 @@ metadata:
   namespace: terrakube
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/component: terrakube-executor
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-executor, terrakube-ephemeral-executor]
   policyTypes:
     - Ingress
     - Egress
@@ -141,8 +147,10 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels:
-              app.kubernetes.io/component: terrakube-executor
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [terrakube-executor, terrakube-ephemeral-executor]
       ports:
         - protocol: TCP
           port: 8080
@@ -173,7 +181,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/component
                 operator: In
-                values: [terrakube-api, terrakube-executor]
+                values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
       ports:
         - protocol: TCP
           port: 6379
@@ -188,7 +196,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [terrakube-api, terrakube-executor]
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
   policyTypes:
     - Egress
   egress:
@@ -236,7 +244,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [terrakube-api, terrakube-executor]
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
   policyTypes:
     - Egress
   egress:
@@ -261,8 +269,10 @@ metadata:
   namespace: terrakube
 spec:
   podSelector:
-    matchLabels:
-      app.kubernetes.io/component: terrakube-executor
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-executor, terrakube-ephemeral-executor]
   policyTypes:
     - Egress
   egress:
@@ -272,6 +282,21 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# The API creates, watches and deletes the ephemeral executor Jobs (Role from
+# the chart's rbac-api.yaml, api.ephemeralExecution in terrakube/values.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-api-kube-apiserver
+  namespace: terrakube
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: terrakube-api
+  egress:
+    - toEntities:
+        - kube-apiserver
 ---
 # The gateway on 443, for the names CoreDNS sends there (see top):
 #   api       Dex's discovery document and keys (token validation)
@@ -289,7 +314,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [terrakube-api, terrakube-executor]
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
   egress:
     - toEndpoints:
         - matchLabels:
