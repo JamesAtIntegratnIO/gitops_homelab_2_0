@@ -4,7 +4,7 @@ title: Terrakube
 description: Terrakube on the-cluster runs OpenTofu for IntegratnIO/infrastructure, with authentik sign-in via Dex, state in Cloudflare R2 and 1Password read through a read-only Connect token.
 tags: [terrakube, opentofu, infrastructure, 1password]
 status: active
-generated: { by: claude-code, at: 2026-12-29T00:55:00Z }
+generated: { by: claude-code, at: 2026-12-29T01:40:00Z }
 stale_after: 2027-03-28
 sources:
   - id: values
@@ -104,10 +104,23 @@ env reference is optional, so the blueprint then fails with null client
 credentials and Dex crash-loops on a 404. One `rollout restart
 deploy/authentik-worker` fixes it.
 
+## API direct memory
+
+The API image's Paketo memory calculator caps Netty's direct memory at 10 MiB
+unless told otherwise. Reading the executor's `202 Accepted` reply then fails
+with `OutOfDirectMemoryError`, and the API takes that as a failed dispatch. It
+marks the job failed and cancels the pending steps, while the executor still
+runs the step it was sent. A one-step plan looks fine; a plan, approval, apply
+job ("PR merge apply") ends `failed` right after its plan, with the approval
+step marked failed and nobody having rejected it (jobs 59 and 60, 2026-12-29).
+The step's name is overwritten with "Error sending to executor: … 202
+Accepted". `JAVA_TOOL_OPTIONS=-XX:MaxDirectMemorySize=64m` on the API fixes it.
+
 ## Known limits
 
-- No webhook-driven PR plans yet: 2.34.3 builds webhook URLs from the private
-  API hostname. 2.35 adds `TerrakubeWebhookPublicUrl` (public relay of
-  `/webhook/` only). Runs start from the UI until then.
+- No webhook-driven PR plans: 2.34.3 builds webhook URLs from the private
+  API hostname. PR plans and merge-triggered applies run from GitHub Actions on
+  the homelab runners instead, through Terrakube's job API (IntegratnIO/infrastructure
+  README, "Plans and applies from pull requests").
 - Dex in memory: a Dex restart signs everyone out.
 - One executor replica, one job at a time.

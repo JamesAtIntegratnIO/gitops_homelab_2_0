@@ -170,6 +170,17 @@ api:
     databasePort: "5432"
     redisPort: "6379"
     executorUrl: http://terrakube-executor-service:8090
+  # Netty's direct memory. The image's Paketo memory calculator sets
+  # -XX:MaxDirectMemorySize=10M unless told otherwise, and reading the
+  # executor's "202 Accepted" reply then fails with OutOfDirectMemoryError
+  # (used 10444800, max 10485760, seen 2026-12-29). The API takes that as a
+  # failed dispatch: it marks the job failed and cancels every pending step,
+  # while the executor runs the step anyway. A one-step plan still looks fine;
+  # a plan, approval, apply job ends failed straight after its plan. The
+  # calculator keeps an explicit flag and takes it out of the heap.
+  env:
+    - name: JAVA_TOOL_OPTIONS
+      value: "-XX:MaxDirectMemorySize=64m"
   resources:
     requests:
       cpu: 100m
