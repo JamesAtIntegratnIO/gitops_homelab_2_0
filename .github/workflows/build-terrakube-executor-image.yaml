@@ -1,0 +1,70 @@
+name: Build and Publish terrakube-executor Image
+
+# images/terrakube-executor: Terrakube's executor with opa pre-installed and
+# an entrypoint for ephemeral Jobs. A pull request builds it to prove the
+# Dockerfile; a merge to main publishes it.
+on:
+  pull_request:
+    paths:
+      - 'images/terrakube-executor/**'
+      - '.github/workflows/build-terrakube-executor-image.yaml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'images/terrakube-executor/**'
+      - '.github/workflows/build-terrakube-executor-image.yaml'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}/terrakube-executor
+  # The executor and opa versions in images/terrakube-executor/Dockerfile.
+  VERSION_TAG: 2.34.3-opa1.20.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ env.VERSION_TAG }}
+            type=sha,prefix=${{ env.VERSION_TAG }}-
+
+      - name: Build (and push from main)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./images/terrakube-executor
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Digest
+        if: github.event_name != 'pull_request'
+        run: echo "Pin as ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION_TAG }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
