@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-12-29T19:30:00Z }
+generated: { by: claude-code, at: 2026-12-30T16:40:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -176,6 +176,11 @@ What stays soft: the browser (Chromium) still runs in the agent pod.
   `local-nvme` claim, one replica, `Recreate`.[^upstream-docker]
 - `config.yaml` is copied from the `hermes-config` ConfigMap at every start, so
   settings changed inside the pod do not survive a restart.[^manifests]
+- Usage sharing with Nous (`telemetry.shared_metrics`) is off in git, with
+  `offer_version: 2` (2026-12-30). Without that key v1.0.x treats an off answer
+  as unseen and shows a "Share usage stats?" banner in the webapp and dashboard
+  on every visit; clicking "No thanks" there only lasts until the next restart.
+  If upstream raises `OFFER_VERSION`, raise the key with it.[^manifests]
 - `SOUL.md`, Hermes's persona, follows the same route (2026-11-24). The image
   only seeds it when missing, so edits made in the pod were never in git; it is
   now a second key of `hermes-config` and the `config` init container copies it
