@@ -4,7 +4,7 @@ title: Public access through Cloudflare
 description: What is reachable from the internet via the Cloudflare tunnel (auth.integratn.tech, Sonarr/Radarr, Mealie) and the edge protection in front of it.
 tags: [security, cloudflare, tunnel, authentik, crowdsec]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-28T15:40:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-28T22:10:00Z }
 stale_after: 2027-02-20
 sources:
   - id: cloudflared-addon
@@ -67,7 +67,17 @@ client as Sonarr, its own Access application, for `mealie-users` or
 same session. Three things make two hostnames work: `BASE_URL=/` (callback built
 from the name the browser used), `proxy_redirect` on the public route (authentik's
 LAN name to its public one), and both callbacks listed on the provider. Site
-administration is 404 from outside; API tokens and phone apps work at home only.
+administration is 404 from outside.
+
+Phone apps and other API clients can't do that browser sign-in. They get through
+Access with the service token "Mealie phone app" (IntegratnIO/infrastructure
+`sites`, Service Auth policy on the Mealie application only), sent as
+`CF-Access-Client-Id` / `CF-Access-Client-Secret` on every request; the org has
+strict service token auth on, so no cookie is issued. Then Mealie wants its own
+sign-in: a Mealie API token from the profile page, since authentik users have no
+Mealie password. Nothing changes on this side: nginx passes `Authorization`
+through, and the country check and admin 404s still apply. Pair in 1Password
+`mealie-app-cloudflare-access` (homelab).
 The route carries `external-dns.alpha.kubernetes.io/controller: none`, or
 external-dns would publish the LAN address under the public name.
 
