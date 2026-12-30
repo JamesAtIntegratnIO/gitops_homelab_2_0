@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-12-28T21:00:00Z }
+generated: { by: claude-code, at: 2026-12-29T19:30:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -61,7 +61,8 @@ sources:
 
 One pod, `hermes-agent` in namespace `hermes`, pinned to `talos-pi5-1` (it
 tolerates the node's arm64 taint). The image is
-`ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12`,
+`ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4`
+(agent, sandbox and backup all run this one image since 2026-12-29),
 digest-pinned: the official `nousresearch/hermes-agent:v1.0.8` (pinned 2026-12-23) with the
 `stt-whisper` extra (faster-whisper 1.2.1) installed beside its venv, in `/opt/hermes-stt` (on the venv's `sys.path` through a `.pth` file), pinned from Hermes's
 own `uv.lock`, so speech-to-text runs locally on the Pi's CPU, plus the
@@ -97,6 +98,38 @@ per token against the key in 1Password item `hermes-agent` (`homelab` vault,
 fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). Since 2026-12-28 the
 terminal backend is `ssh`: shell commands, `execute_code` and the file tools
 run in a separate pod, `hermes-sandbox` (see Terminal sandbox).[^manifests]
+
+# Mobile app
+
+The official Hermes Agent app (Nous Research, iOS 26+ / Android 9+) connects to
+the Webapp: **Connect to a Self-Hosted Server**, **Direct**,
+`https://hermes.cluster.integratn.tech`, then sign in through authentik. It is
+internal only like the Webapp, so away from home it needs Tailscale. Do not put
+Cloudflare Access in front of it: upstream says Access intercepts the app's
+probes and WebSocket upgrades.
+
+Sign-in uses the same self-hosted OIDC client as the browser; the app's native
+flow ends on `<public_url>/auth/callback`, which authentik already allows, so
+no Nous account is needed (reported working with authentik upstream, in
+awfulwoman/infra#533). Version note: v1.1.0 added a `login_id` field to the
+native token response that the released apps reject (iOS loops on refresh,
+Android fails sign-in); v1.1.1 sends it only to clients that decode it
+(c2ccec3dde, refs NousResearch/hermes-agent#174565). v1.0.8 never had the
+field, so it is unaffected. Do not upgrade to exactly v1.1.0.
+
+Push notifications come from the `hermes-mobile-app-connector` plugin (2.0.4,
+`NousResearch/hermes-official-plugins@104633dfa7e0`, the commit v1.0.8's
+catalog pins). Lazy installs are off, so it is baked into our image at
+`/opt/hermes-plugins/` and the `plugins` init container copies it to
+`/opt/data/plugins/` at every start; `config.yaml` lists it under
+`plugins.enabled`. Pair from the app: Settings, Notifications, Instances, the
+server, Set up notifications. The pairing (relay URL and install key) is stored
+in `/opt/data/plugin-data/` on the PVC, so it survives restarts. Pushes and
+Live Activity snapshots are POSTed to the relay the app names, over the
+internet-egress rule; previews are AES-256-GCM encrypted in the pod (a
+content-free alert if that fails). The plugin also brings `mobile_*` tools
+(calendar, reminders, health, location, contacts, alarms) that reach a paired
+phone only after it grants an agent access.[^manifests][^image]
 
 # Terminal sandbox
 
