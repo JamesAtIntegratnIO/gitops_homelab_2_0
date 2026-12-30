@@ -825,7 +825,10 @@ data:
         self_hosted:
           issuer: "https://auth.cluster.integratn.tech/application/o/hermes/"
           client_id: "hermes"
-          scopes: "openid profile email"
+          # offline_access: authentik returns a refresh token only for it
+          # (the provider maps it, 10-hermes-provider.yaml). The mobile apps
+          # renew their sign-in with that token.
+          scopes: "openid profile email offline_access"
   # Hermes's persona, copied to /opt/data/SOUL.md by the config init container
   # on every start. Ted's voice from Bill & Ted's Excellent Adventure (James,
   # 2026-11-24), written from a read of the whole script: the table is how Ted
