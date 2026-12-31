@@ -45,7 +45,11 @@ extraObjects:
               mark_file: /tmp/jpw/mark.log
               request_timeout: 300
               max_threads: 1
-              generate_guids: true
+              # Match by file name only. Both servers read the same Tower files, so
+              # names always line up; provider IDs don't (Jellyfin's episode IMDb
+              # IDs often point at a different episode, which made new episodes
+              # look already synced and skipped them).
+              generate_guids: false
               generate_locations: true
 
               whitelist_users: [james]

@@ -47,9 +47,17 @@ CronJob, like [configarr](configarr.md).
 | Egress | `jellyplex-watched-allow-egress`: 10.0.0.12 on 32400 and 8096, plus :443 to non-RFC1918 for plex.tv |
 
 **Mappings.** Plex library `TV Shows` maps to Jellyfin `TV`, and `Movies` to
-`Movies`. Matching uses provider GUIDs and file **names**, not full paths, so
-Plex's `/data/tv` and Jellyfin's `/data/tvshows` (the same Tower folder) need
-no path mapping.[^values]
+`Movies`. Matching uses file **names** only (`generate_guids: false`), not
+full paths, so Plex's `/data/tv` and Jellyfin's `/data/tvshows` (the same Tower
+folder) need no path mapping.[^values]
+
+**Why GUIDs are off.** v9 treats any shared provider ID as the same item. The
+two servers disagree on many episode IMDb IDs: in Dec 2026, Jellyfin gave Black
+Clover S2E5–E12 the IMDb IDs of S1E56–E63. The sync grouped each new episode
+with the old, already-watched one, called it a tie and skipped it, so those
+Jellyfin watches never reached Plex (24 episodes across 7 shows, plus one the
+other way). Every played Jellyfin item matched a Plex file by name, and a dry
+run with GUIDs off planned exactly those 25 missing marks and nothing else.
 
 **plex.tv is required.** v9 resolves the Plex account and its users through
 `myPlexAccount()`, which calls plex.tv over HTTPS. Without the :443 rule, the
