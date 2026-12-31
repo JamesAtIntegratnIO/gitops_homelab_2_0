@@ -111,7 +111,11 @@ probes and WebSocket upgrades.
 Sign-in uses the same self-hosted OIDC client as the browser; the app's native
 flow ends on `<public_url>/auth/callback`, which authentik already allows, so
 no Nous account is needed (reported working with authentik upstream, in
-awfulwoman/infra#533). Version note: v1.1.0 added a `login_id` field to the
+awfulwoman/infra#533). The app keeps itself signed in with a refresh
+token, and authentik issues one only for the `offline_access` scope, so Hermes
+requests it and the `hermes` provider maps it. Before that (2026-12-30) the
+phone got an empty refresh token and every `POST /auth/native/refresh` failed
+with 400 `refresh_token required`. Version note: v1.1.0 added a `login_id` field to the
 native token response that the released apps reject (iOS loops on refresh,
 Android fails sign-in); v1.1.1 sends it only to clients that decode it
 (c2ccec3dde, refs NousResearch/hermes-agent#174565). v1.0.8 never had the

@@ -1254,6 +1254,12 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "openid"]]
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "email"]]
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "profile"]]
+            # authentik issues a refresh token only when the client asks for
+            # offline_access AND the provider maps it. Without one, Hermes's
+            # native-app sign-in (the mobile apps) hands the phone an empty
+            # refresh token, so every refresh fails with 400 "refresh_token
+            # required" and the app has to sign in again (2026-12-30).
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "offline_access"]]
           include_claims_in_id_token: true
           issuer_mode: per_provider
           sub_mode: hashed_user_id
