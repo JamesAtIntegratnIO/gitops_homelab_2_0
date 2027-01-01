@@ -150,7 +150,7 @@ valkey:
 # --- API -----------------------------------------------------------------------
 api:
   image: docker.io/azbuilder/api-server
-  version: "2.34.3@sha256:2d687ac34762e874ba41c4a0bf7990ac98a4ac4d3989b25deb62a7420a8a2e2d"
+  version: "2.34.4@sha256:843d647e439cd12879b1a781d40baa419344f18e0b0cdeb35ba520712479925e"
   existingSecret: true
   # PatSecret, InternalSecret, TerrakubeRedisPassword (generated in-cluster)
   # and DatasourcePassword + the R2 keys (1Password).
@@ -234,7 +234,7 @@ api:
 # images/terrakube-executor; bump it there, then the digest here.
 executor:
   image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/terrakube-executor
-  version: "2.34.3-opa1.20.2@sha256:0c12538f357dfade3eff42762424450a97101430e92050e6ddfd461a136bc476"
+  version: "2.34.4-opa1.20.2@sha256:1ed5283616ddedad0743e8a70814bf771b3c08ccf930809cc5a981f92af8bdee"
   initSecretImage: "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
   existingSecret: true
   # Files in /etc/terrakube/secrets, read by the executor at start and then
@@ -269,7 +269,7 @@ registry:
 
 ui:
   image: docker.io/azbuilder/terrakube-ui
-  version: "2.34.3@sha256:6ae8ab99aa4fa518313bb93f2f2a657e547c183f6d8b61bc874e3fa076eeb6c1"
+  version: "2.34.4@sha256:ecf7f0c1c27b01c9cbb6a41b2fcc94caacfa920307c58c08e0a5806bb0b6bee4"
   resources:
     requests:
       cpu: 10m
