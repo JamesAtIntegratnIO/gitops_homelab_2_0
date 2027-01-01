@@ -55,7 +55,7 @@ spec:
         # copy on the volume at every start, so anything changed in the
         # config UI lasts only until the next restart.
         - name: seed-config
-          image: ghcr.io/bardesss/arr-mcp:2.14.1@sha256:32757118a6b24ad6d2e8c25aef0855922eebe204c06ff8e8dd874bd74da63d49
+          image: ghcr.io/bardesss/arr-mcp:2.15.0@sha256:7bae9ba266461f4227c3d569d421e6a0010b491dc1a0ff735624605309dc1fbb
           command: ["sh", "-c", "cp /seed/config.yaml /config/config.yaml && chmod 600 /config/config.yaml"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -78,7 +78,7 @@ spec:
               mountPath: /config
       containers:
         - name: arr-mcp
-          image: ghcr.io/bardesss/arr-mcp:2.14.1@sha256:32757118a6b24ad6d2e8c25aef0855922eebe204c06ff8e8dd874bd74da63d49
+          image: ghcr.io/bardesss/arr-mcp:2.15.0@sha256:7bae9ba266461f4227c3d569d421e6a0010b491dc1a0ff735624605309dc1fbb
           env:
             - name: ARR_MCP_PORT
               value: "6060"
