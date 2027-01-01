@@ -556,7 +556,7 @@ kube-prometheus-stack:
   chartName: kube-prometheus-stack
   project: platform-services
   chartRepository: https://prometheus-community.github.io/helm-charts
-  defaultVersion: 88.5.3
+  defaultVersion: 96.14.1
   selector:
     matchExpressions:
       - key: cluster_role
