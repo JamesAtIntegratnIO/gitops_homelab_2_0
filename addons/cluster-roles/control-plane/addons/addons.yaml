@@ -816,7 +816,7 @@ open-webui:
   namespace: ai
   chartName: open-webui
   chartRepository: "https://helm.openwebui.com/"
-  defaultVersion: 19.3.0
+  defaultVersion: 20.2.1
   project: platform-services
   selector:
     matchExpressions:
