@@ -12,7 +12,7 @@ the values in the table are .102's.
 | matchbox group / profile | `cp-1.11.5-2`, MAC `00:23:24:e7:25:10` |
 | machine config served | `http://10.0.112.2/assets/talos/1.11.5/controlplane2.yaml` (on the matchbox host -- it holds the cluster's secrets and is not in this repo) |
 | etcd member id | old disk `49f2ae2cf0da92b7`, new disk `58e870fbfe9455f1` |
-| schematic | `c9078f9419961640c712a8bf2bb9174933dfcf1da383fd8ea2b7dc21493f8bac` (iscsi-tools) |
+| schematic | `de7ea682a0acfef16f76a58988f3ae43d2f04d07eecdfcfb0ba03f78212d361a` (iscsi-tools + `reboot=k`; was `c9078f94…` until 2027-01-01) |
 
 ## Why the disk, and not the kernel or the cable
 
@@ -183,7 +183,7 @@ no iPXE and no Matchbox. Build it for the version the other nodes run and write 
 on a Linux machine:
 
 ```bash
-curl -fLo metal-amd64.iso https://factory.talos.dev/image/c9078f9419961640c712a8bf2bb9174933dfcf1da383fd8ea2b7dc21493f8bac/v1.11.6/metal-amd64.iso
+curl -fLo metal-amd64.iso https://factory.talos.dev/image/de7ea682a0acfef16f76a58988f3ae43d2f04d07eecdfcfb0ba03f78212d361a/v1.13.12/metal-amd64.iso
 ./matchbox/usb-sticks/write.sh metal-amd64.iso <serial-prefix>
 ```
 
@@ -239,7 +239,7 @@ from it directly.
 
 ```bash
 talosctl --context admin@the-cluster -n 10.0.4.102 version --short        # v1.11.6
-talosctl --context admin@the-cluster -n 10.0.4.102 get extensions         # iscsi-tools + schematic c9078f94...
+talosctl --context admin@the-cluster -n 10.0.4.102 get extensions         # iscsi-tools + schematic de7ea682...
 talosctl --context admin@the-cluster -n 10.0.4.102 get routes | grep 10.0.0.1   # the default route
 talosctl --context admin@the-cluster -n 10.0.4.101 etcd members           # 3, LEARNER false
 talosctl --context admin@the-cluster -n 10.0.4.102 read /sys/block/sda/device/iotmo_cnt   # 0x0

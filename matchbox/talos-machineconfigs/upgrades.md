@@ -205,7 +205,7 @@ For each node, in turn:
 
 # 2. Upgrade one node. --image is NOT optional -- see the traps below.
 talosctl --context admin@the-cluster -n <NODE_IP> upgrade \
-  --image factory.talos.dev/metal-installer/c9078f9419961640c712a8bf2bb9174933dfcf1da383fd8ea2b7dc21493f8bac:v<TARGET>
+  --image factory.talos.dev/metal-installer/de7ea682a0acfef16f76a58988f3ae43d2f04d07eecdfcfb0ba03f78212d361a:v<TARGET>
 
 #    --wait defaults to true, so this blocks and streams progress.
 #    If it hangs on kexec, retry that node with: -m powercycle
@@ -217,7 +217,7 @@ talosctl --context admin@the-cluster -n 10.0.4.101 etcd alarm list   # empty
 
 # 4. Confirm the extension survived. An upgrade installs exactly what the
 #    image carries; a node without iscsi-tools here got the wrong image.
-talosctl --context admin@the-cluster -n <NODE_IP> get extensions   # iscsi-tools + schematic c9078f94...
+talosctl --context admin@the-cluster -n <NODE_IP> get extensions   # iscsi-tools + schematic de7ea682...
 
 # 5. Gate again before touching the next one.
 ./matchbox/talos-machineconfigs/preflight.sh <TARGET>
@@ -226,8 +226,21 @@ talosctl --context admin@the-cluster -n <NODE_IP> get extensions   # iscsi-tools
 Four things about this command, verified against `talosctl upgrade --help`, the
 nodes and the Image Factory rather than remembered:
 
+- **`reboot=k` must live in the schematic.** The ThinkCentre M900s hang on a
+  soft reboot (no network, no Talos API) unless the kernel reboots through the
+  keyboard controller. `all.yaml` has asked for `reboot=k` since the first
+  commit, but `machine.install.extraKernelArgs` is ignored on a node that boots
+  systemd-boot/UKI -- that is the "extra kernel arguments are not supported when
+  booting using SDBoot" warning on every `patch mc`. .101 and .102 boot UKI and
+  never had it (.101 hung on reboot 2026-12-18 and twice on 2027-01-01); .103
+  boots GRUB, had it, and reboots cleanly. Schematic `de7ea682…` (2027-01-01)
+  bakes it in; `c9078f94…` was iscsi-tools only. Check a node with
+  `talosctl -n <ip> read /proc/cmdline | grep -o reboot=k`. The upgrade that
+  moves a node onto it still reboots on the old arguments, so have someone at
+  the power button for that one.
 - **The image is the schematic's, not the plain installer.** These nodes run
-  Image Factory schematic `c9078f94…`, which adds `siderolabs/iscsi-tools`. An
+  Image Factory schematic `de7ea682…`, which adds `siderolabs/iscsi-tools` and
+  the kernel argument `reboot=k`. An
   upgrade installs what the image carries, so `ghcr.io/siderolabs/installer`
   would boot each node without the extension. Nothing uses iSCSI today (storage
   is NFS only), so it would not have broken anything — but dropping an

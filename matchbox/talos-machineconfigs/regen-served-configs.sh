@@ -35,7 +35,9 @@ VERSION="${VERSION#v}"
 TALOS_CTX="${TALOS_CTX:-admin@the-cluster}"
 MATCHBOX_HOST="${MATCHBOX_HOST:-root@10.0.0.12}"
 MATCHBOX_DIR=/mnt/user/appdata/matchbox
-SCHEMATIC=c9078f9419961640c712a8bf2bb9174933dfcf1da383fd8ea2b7dc21493f8bac
+# iscsi-tools + kernel arg reboot=k. The arg is in the schematic because the
+# UKI-booted nodes ignore machine.install.extraKernelArgs (see upgrades.md).
+SCHEMATIC=de7ea682a0acfef16f76a58988f3ae43d2f04d07eecdfcfb0ba03f78212d361a
 IMAGE="factory.talos.dev/metal-installer/$SCHEMATIC:v$VERSION"
 
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }
