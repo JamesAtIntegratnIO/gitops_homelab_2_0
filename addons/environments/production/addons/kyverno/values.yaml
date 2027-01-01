@@ -11,11 +11,11 @@ config:
 
 # PolicyExceptions are off by default in chart 3.9.x (--enablePolicyException
 # =false), and then Kyverno ignores every exception, legacy kyverno.io/v2 and
-# policies.kyverno.io/v1 alike. The etcd-secret-writer Job in monitoring
-# depends on one (kube-prometheus-stack-extras/etcd-cert-extractor-exception
-# .yaml) and has been denied since the 3.9.2 rollout. Exceptions are only
-# honoured in monitoring, so nobody can exempt a workload from another
-# namespace by creating one there.
+# policies.kyverno.io/v1 alike. They were turned on for the etcd-secret-writer
+# Job in monitoring, which is gone since etcd metrics moved to plain HTTP on
+# 2381 (2027). Nothing in git needs an exception now; turning this off is the
+# next hardening step. Exceptions are only honoured in monitoring, so nobody
+# can exempt a workload from another namespace by creating one there.
 features:
   policyExceptions:
     enabled: true
