@@ -5,7 +5,7 @@ description: The one live tenant vcluster — prod-preset HA control plane with 
 tags: [vcluster, media, tenant]
 resource: https://media.integratn.tech:443
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-25T20:30:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2027-01-01T23:55:00Z }
 stale_after: 2026-12-08
 sources:
   - id: request
@@ -62,7 +62,20 @@ the `<app>-allow-jellyfin-egress` NetworkPolicy it needs. Its API key is the
 `HOMEPAGE_VAR_JELLYFIN_KEY` field of 1Password item `homepage-secret` (the
 same key the Glance Jellyfin widget reads). To recreate it, `POST
 /api/v3/notification` with `implementation: MediaBrowser`, `host: 10.0.0.12`,
-`port: 8096`, `updateLibrary: true`.
+`port: 8096`, `updateLibrary: true`, plus *Map Paths*: Sonarr
+`/data/media/tv` → `/data/tvshows`, Radarr `/data/media/movies` →
+`/data/movies` (the Jellyfin container mounts Tower's
+`/mnt/user/data/media/{tv,movies}` there). Checked working on 2027-01-01.
+
+**"Date added" comes from the file.** Jellyfin sets an item's *date added*
+(what Recently Added sorts by) from the file's modified time, while Plex uses
+the time it found the file. SABnzbd kept the timestamp stored inside RAR
+archives until 2027-01-01, so 15 of 90 imports from Dec 18 to Jan 1 reached
+Jellyfin within minutes but were filed months or years back and never showed
+in Recently Added. SABnzbd now runs with `ignore_unrar_dates = 1` (Config →
+Special). That setting lives in `sabnzbd.ini` on its config volume, not in git.
+When something "doesn't show up" in Jellyfin, compare its `DateCreated` with
+the Arr import time before suspecting scans.
 
 **Bazarr** (subtitles, since 2026-11-01) is a Stakater Deployment too, but it
 keeps its state in a **SQLite** database on its NFS config volume rather than
