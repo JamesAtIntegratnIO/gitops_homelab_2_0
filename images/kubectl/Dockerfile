@@ -1,6 +1,6 @@
-FROM alpine:3.21
+FROM alpine:3.25
 
-ARG KUBECTL_VERSION=v1.34.4
+ARG KUBECTL_VERSION=v1.36.8
 ARG TARGETARCH
 
 RUN apk add --no-cache \

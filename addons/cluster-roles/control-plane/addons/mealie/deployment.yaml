@@ -1,10 +1,10 @@
 # Mealie, the recipe manager / meal planner / shopping list: the official image,
 # one replica, plain manifests, Postgres on datacron. Recipe images and
-# backups live on the PVC below; everything else is in the database.
+# backups live on the PVC in pvc.yaml; everything else is in the database.
 #
-# THE IMAGE IS NOT KARGO-TRACKED YET. It is pinned by tag and digest, but its
-# target is not in kargo-projects/values.yaml (that file is 50 KB and this PR
-# could not safely rewrite it). Add a `mealie` target in a follow-up.
+# THE IMAGE IS KARGO-TRACKED (target `mealie`, since 2027-01-01). Kargo's
+# yaml-update edits the FIRST document of a file, so the Deployment must stay
+# the first document here; the PVC lives in pvc.yaml for that reason.
 #
 # THE ENTRYPOINT NEEDS FIVE CAPABILITIES, AND KYVERNO WOULD TAKE THEM ALL.
 # Mealie's run.sh starts as root, chowns /app, then switches to PUID/PGID
@@ -18,24 +18,6 @@
 # every uid to 99:100 (docs/okf/platform/storage.md); run.sh carries on after
 # it, and any uid can read and write the volume, so nothing else is needed.
 # No runAsNonRoot and no read-only root: the entrypoint needs root first.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: mealie-data
-  namespace: mealie
-  labels:
-    app.kubernetes.io/name: mealie
-  annotations:
-    # Recipe images are only here. Pruning the app must not delete them.
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: config-nfs-client
-  resources:
-    requests:
-      storage: 5Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -71,7 +53,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mealie
-          image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+          image: ghcr.io/mealie-recipes/mealie:v3.33.0@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
           ports:
             - name: http
               containerPort: 9000

@@ -85,6 +85,17 @@ VulnerabilityReports cluster-wide with every health signal green — one report
 by `trivy.ignoreUnfixed: true`; the missing coverage alert is still open. Since 2026-10-18 scans run in ClientServer mode against the chart's built-in Trivy server (DB on an NFS PVC), with failed scans retried hourly. See
 [known issues](/cluster/known-issues.md).
 
+What the findings mostly trace back to (2027-01-01 pass: 207 reports, 160
+critical, 2,200 high): images that no Kargo target updates (Mealie, the cq
+backup CronJob, a second supergateway), Kargo `host` stages with
+`autoPromotion: false` that nobody promotes (host Argo CD sat on chart 10.4.0
+while the vcluster ran 10.20.15; host kube-prometheus-stack is on 88.x against
+96.x), and version constraints left behind by an upgrade (talosctl pinned to
+1.11 after the nodes went to 1.13). Check those three first when the counts
+climb. The exposed-secret reports are public test keys inside Mealie's yt-dlp
+and python-ldap packages and a snakeoil cert in timescaledb-ha, not secrets of
+ours.
+
 **Identity**: authentik SSO (OIDC and proxy auth for every UI, invite-only,
 MFA required, default-deny app bindings, LAN-only admin). Details in
 [identity](/platform/identity.md). What is published to the internet through

@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       kubectl_version:
-        description: 'kubectl version to build (e.g., v1.34.1)'
+        description: 'kubectl version to build (e.g., v1.36.8). Empty = the ARG in images/kubectl/Dockerfile.'
         required: false
-        default: 'v1.34.1'
+        default: ''
 
 env:
   REGISTRY: ghcr.io
@@ -39,6 +39,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # One source of truth for the version: the Dockerfile's ARG, unless a
+      # manual run names another. The old hardcoded 'v1.34.1' default rebuilt
+      # and overwrote the v1.34.1 tag on every push, so the tag Kratix pins
+      # never moved and Trivy kept reporting the stale base (2027-01-01).
+      - name: Resolve kubectl version
+        id: ver
+        run: |
+          v='${{ github.event.inputs.kubectl_version }}'
+          [ -n "$v" ] || v=$(sed -n 's/^ARG KUBECTL_VERSION=//p' images/kubectl/Dockerfile)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -46,7 +57,7 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest
-            type=raw,value=${{ github.event.inputs.kubectl_version || 'v1.34.1' }}
+            type=raw,value=${{ steps.ver.outputs.version }}
             type=sha,prefix={{branch}}-
 
       - name: Build and push Docker image
@@ -58,6 +69,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            KUBECTL_VERSION=${{ github.event.inputs.kubectl_version || 'v1.34.1' }}
+            KUBECTL_VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

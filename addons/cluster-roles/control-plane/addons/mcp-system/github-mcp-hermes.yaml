@@ -104,7 +104,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: github-mcp-hermes
-          image: ghcr.io/supercorp-ai/supergateway:4.2.1@sha256:ba077866d6daae4c5157bce792dd87468e29d3bcac98153d8029ed772d743ea6
+          image: ghcr.io/supercorp-ai/supergateway:4.5.0@sha256:111851db12ab2e5981d071910cc1920fc64e261be72d93b3e1f80adcff9bb6a3
           args:
             - --stdio
             - "/opt/github/server/github-mcp-server stdio --toolsets=repos,pull_requests,issues,actions --exclude-tools=issue_write,sub_issue_write,add_issue_comment,update_issue_comment,actions_run_trigger,create_repository,fork_repository,pull_request_review_write,add_comment_to_pending_review,add_reply_to_pull_request_comment,search_repositories,list_repository_collaborators"

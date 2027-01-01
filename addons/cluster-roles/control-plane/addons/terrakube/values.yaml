@@ -47,8 +47,8 @@ security:
 dex:
   enabled: true
   image:
-    tag: v2.44.0
-    digest: sha256:5d0656fce7d453c0e3b2706abf40c0d0ce5b371fb0b73b3cf714d05f35fa5f86
+    tag: v2.46.1
+    digest: sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
   # Its RBAC is only for the "kubernetes" storage type (CRDs); storage is memory.
   rbac:
     create: false
@@ -128,7 +128,7 @@ storage:
 # --- Valkey (job queue, live logs) ---------------------------------------------
 valkey:
   image:
-    tag: "9.0.2@sha256:930b41430fb727f533c5982fe509b6f04233e26d0f7354e04de4b0d5c706e44e"
+    tag: "9.0.9@sha256:81b77c3a752eb99f0f7dcf8a3d02597417746bda602a8ecf07d0f156c956b1fa"
   auth:
     enabled: true
     usersExistingSecret: terrakube-generated
