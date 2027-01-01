@@ -4,7 +4,7 @@ title: Security posture
 description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, VPA governance; identity and public access have their own pages.
 tags: [security, kyverno, cilium, network-policy, trivy, authentik]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T21:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2027-01-01T19:10:00Z }
 stale_after: 2027-02-20
 sources:
   - id: live-kyverno-1126
@@ -84,6 +84,24 @@ VulnerabilityReports cluster-wide with every health signal green — one report
 4% over the 2 MiB apiserver limit had wedged the queue since 2026-08-28. Fixed
 by `trivy.ignoreUnfixed: true`; the missing coverage alert is still open. Since 2026-10-18 scans run in ClientServer mode against the chart's built-in Trivy server (DB on an NFS PVC), with failed scans retried hourly. See
 [known issues](/cluster/known-issues.md).
+
+What the findings mostly trace back to (2027-01-01 pass: 207 reports, 160
+critical, 2,200 high): images that no Kargo target updates (Mealie, the cq
+backup CronJob, a second supergateway), Kargo `host` stages with
+`autoPromotion: false` that nobody promotes (host Argo CD sat on chart 10.4.0
+while the vcluster ran 10.20.15; host kube-prometheus-stack is on 88.x against
+96.x), and version constraints left behind by an upgrade (talosctl pinned to
+1.11 after the nodes went to 1.13). Check those three first when the counts
+climb. The exposed-secret reports are public values, not secrets of ours: API
+tokens hard-coded in Mealie's yt-dlp site extractors, the test TLS keys in
+python-ldap's `slapdtest`, and a snakeoil cert in timescaledb-ha. Mealie's are
+skipped per workload with the `trivy-operator.aquasecurity.github.io/skip-files`
+annotation on its Deployment, which names exact files (22 on v3.33.0). Use the
+same annotation for any other image's known false positives, never a
+cluster-wide `trivy.skipFiles`/`skipDirs`, so a real secret elsewhere is still
+reported. The value is comma-separated with no spaces (Trivy keeps spaces as
+part of the path). A changed annotation takes effect at the next scan of that
+workload, within the 24h `scannerReportTTL`; it triggers no rescan.
 
 **Identity**: authentik SSO (OIDC and proxy auth for every UI, invite-only,
 MFA required, default-deny app bindings, LAN-only admin). Details in

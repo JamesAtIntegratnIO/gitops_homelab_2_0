@@ -4,7 +4,7 @@ title: Hermes Agent
 description: Nous Research's Hermes Agent running as a service on the-cluster's Raspberry Pi 5 worker, on the Anthropic API, with its state on local NVMe.
 tags: [ai, agent, hermes, raspberry-pi, arm64]
 status: draft
-generated: { by: claude-code, at: 2026-11-26T02:30:00Z }
+generated: { by: claude-code, at: 2026-12-30T16:40:00Z }
 stale_after: 2027-02-22
 sources:
   - id: manifests
@@ -61,7 +61,8 @@ sources:
 
 One pod, `hermes-agent` in namespace `hermes`, pinned to `talos-pi5-1` (it
 tolerates the node's arm64 taint). The image is
-`ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12`,
+`ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4`
+(agent, sandbox and backup all run this one image since 2026-12-29),
 digest-pinned: the official `nousresearch/hermes-agent:v1.0.8` (pinned 2026-12-23) with the
 `stt-whisper` extra (faster-whisper 1.2.1) installed beside its venv, in `/opt/hermes-stt` (on the venv's `sys.path` through a `.pth` file), pinned from Hermes's
 own `uv.lock`, so speech-to-text runs locally on the Pi's CPU, plus the
@@ -94,8 +95,80 @@ only the network path is in git.
 
 The model is `claude-sonnet-5-5` through the native `anthropic` provider, billed
 per token against the key in 1Password item `hermes-agent` (`homelab` vault,
-fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). The terminal backend is
-`local`: shell commands run inside the pod.[^manifests]
+fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). Since 2026-12-28 the
+terminal backend is `ssh`: shell commands, `execute_code` and the file tools
+run in a separate pod, `hermes-sandbox` (see Terminal sandbox).[^manifests]
+
+# Mobile app
+
+The official Hermes Agent app (Nous Research, iOS 26+ / Android 9+) connects to
+the Webapp: **Connect to a Self-Hosted Server**, **Direct**,
+`https://hermes.cluster.integratn.tech`, then sign in through authentik. It is
+internal only like the Webapp, so away from home it needs Tailscale. Do not put
+Cloudflare Access in front of it: upstream says Access intercepts the app's
+probes and WebSocket upgrades.
+
+Sign-in uses the same self-hosted OIDC client as the browser; the app's native
+flow ends on `<public_url>/auth/callback`, which authentik already allows, so
+no Nous account is needed (reported working with authentik upstream, in
+awfulwoman/infra#533). The app keeps itself signed in with a refresh
+token, and authentik issues one only for the `offline_access` scope, so Hermes
+requests it and the `hermes` provider maps it. Before that (2026-12-30) the
+phone got an empty refresh token and every `POST /auth/native/refresh` failed
+with 400 `refresh_token required`. Version note: v1.1.0 added a `login_id` field to the
+native token response that the released apps reject (iOS loops on refresh,
+Android fails sign-in); v1.1.1 sends it only to clients that decode it
+(c2ccec3dde, refs NousResearch/hermes-agent#174565). v1.0.8 never had the
+field, so it is unaffected. Do not upgrade to exactly v1.1.0.
+
+Push notifications come from the `hermes-mobile-app-connector` plugin (2.0.4,
+`NousResearch/hermes-official-plugins@104633dfa7e0`, the commit v1.0.8's
+catalog pins). Lazy installs are off, so it is baked into our image at
+`/opt/hermes-plugins/` and the `plugins` init container copies it to
+`/opt/data/plugins/` at every start; `config.yaml` lists it under
+`plugins.enabled`. Pair from the app: Settings, Notifications, Instances, the
+server, Set up notifications. The pairing (relay URL and install key) is stored
+in `/opt/data/plugin-data/` on the PVC, so it survives restarts. Pushes and
+Live Activity snapshots are POSTed to the relay the app names, over the
+internet-egress rule; previews are AES-256-GCM encrypted in the pod (a
+content-free alert if that fails). The plugin also brings `mobile_*` tools
+(calendar, reminders, health, location, contacts, alarms) that reach a paired
+phone only after it grants an agent access.[^manifests][^image]
+
+# Terminal sandbox
+
+James asked on 2026-12-28 for Hermes's terminal to move out of the agent pod,
+so that the approval he keeps on cluster deletes and pod exec cannot be
+bypassed. The agent pod reaches every MCP server and holds Hermes's keys in
+its environment (Anthropic, API server, arr-mcp, cq), so a local shell could
+call `kubernetes-mcp-ops` directly and skip the `trust: untrusted` prompt.
+
+`hermes-sandbox` (`hermes/hermes-sandbox.yaml`) runs the same image with
+sshd (tag `...-ssh1`) as uid 10000 on port 2222, key-only, no forwarding,
+no TTY. Hermes's config sets `terminal.backend: ssh` with
+`hermes-sandbox.hermes.svc.cluster.local`. What changes for the shell:
+
+- **Network**: ingress only from the agent; egress to DNS, the public
+  internet on 443/80 (RFC1918 excepted) and the Talos API. No MCP server,
+  cq, vcluster or Kubernetes API.
+- **Secrets**: none of the agent's env. Only the read-only talosconfig,
+  which moved here from the agent with `TALOSCONFIG` set through sshd's
+  `SetEnv`.
+- **Approvals still apply**: Hermes checks each command (deny list,
+  dangerous-pattern scan, smart guardian) in the agent before it is sent,
+  and `execute_code` is approved as a whole script, so the sandbox cannot
+  turn them off.
+- **Home**: its own `local-nvme` PVC `hermes-sandbox-home` (10 Gi) at
+  `/opt/data`, not the agent's state. Checkouts made by the old local
+  terminal stay in the agent's volume. It is not in the nightly backup.
+- **Keys**: one ExternalSecret runs two ESO `SSHKey` generators once
+  (`refreshInterval: "0"`) into Secret `hermes-sandbox-ssh`. The agent
+  mounts the client key and a pinned `known_hosts` (read through
+  `/etc/ssh/ssh_config.d/hermes-sandbox.conf`). The sandbox mounts the host
+  key and `authorized_keys`. Deleting the Secret makes a new pair, and
+  Reloader rolls both pods.
+
+What stays soft: the browser (Chromium) still runs in the agent pod.
 
 # Constraints from the image
 
@@ -107,6 +180,11 @@ fields `ANTHROPIC_API_KEY` and `API_SERVER_KEY`). The terminal backend is
   `local-nvme` claim, one replica, `Recreate`.[^upstream-docker]
 - `config.yaml` is copied from the `hermes-config` ConfigMap at every start, so
   settings changed inside the pod do not survive a restart.[^manifests]
+- Usage sharing with Nous (`telemetry.shared_metrics`) is off in git, with
+  `offer_version: 2` (2026-12-30). Without that key v1.0.x treats an off answer
+  as unseen and shows a "Share usage stats?" banner in the webapp and dashboard
+  on every visit; clicking "No thanks" there only lasts until the next restart.
+  If upstream raises `OFFER_VERSION`, raise the key with it.[^manifests]
 - `SOUL.md`, Hermes's persona, follows the same route (2026-11-24). The image
   only seeds it when missing, so edits made in the pod were never in git; it is
   now a second key of `hermes-config` and the `config` init container copies it
@@ -153,15 +231,20 @@ allows.[^manifests][^mcp-doc]
 
 | Server | Scope | Tools enabled |
 |---|---|---|
-| `kubernetes` | `read_only=true`, ClusterRole `kubernetes-mcp-viewer` (no secrets) | 12 list/get/log/top tools |
+| `kubernetes` | Hermes's own `kubernetes-mcp-ops`, cluster-admin, Secret values hidden (since 2026-12-28) | 12 list/get/log/top tools |
 | `grafana` | `--disable-write` | 18: Prometheus and Loki queries and labels, alert rules and silences, datasources, dashboard search and summaries |
 | `argocd` | `MCP_READ_ONLY=true`, account `mcp-readonly` | 6: applications, resource trees, events, workload logs |
 
-kubernetes, grafana and github-mcp-hermes are `trust: untrusted`, so Hermes asks
-before any tool that does not declare `readOnlyHint`. All kubernetes and grafana
+grafana and github-mcp-hermes are `trust: untrusted`, so Hermes asks
+before any tool that does not declare `readOnlyHint`. All grafana
 tools declare it. No argocd tool does, so argocd is `trust: full` (2026-11-07):
 the server cannot write, and a prompt on every call blocked scheduled health
-checks, which have nobody to approve it. Each server has a `tools.include` list, so a tool added in a server
+checks, which have nobody to approve it. kubernetes and kubemedia followed on
+2026-12-28: after kubernetes-mcp v0.2.0 (#973) a non-interactive
+`hermes chat` was refused `resources_list` ("did not approve running MCP tool
+... on untrusted server") and the kargo-health skill stopped at its first read.
+Their include lists hold only reads; since the same day the servers behind
+them are cluster-admin (see Live operational fixes). Each server has a `tools.include` list, so a tool added in a server
 upgrade stays off until it is named in git. The shared `github-mcp` is not
 used; GitHub goes through Hermes's own server (see GitOps fixes). The `*.cluster.integratn.tech` website
 blocklist and `allow_private_urls` apply only to the web and browser tools, not to
@@ -221,9 +304,22 @@ series, then Stage/Promotion/Freight objects, then orphaned
 `kargo/promotion/*` PRs; remedies are reported for James) and
 `talos-node-health` (conditions, versions, cross-node disk-latency
 comparison, scrape gaps; no talosctl, so Talos-layer checks are named for
-James). For kargo-health the `kubernetes-mcp-viewer` ClusterRole reads
-`kargo.akuity.io` projects, projectconfigs, warehouses, stages, freights and
-promotions. They are adapted from the
+James). kargo-health reads `kargo.akuity.io` objects through Hermes's
+cluster-admin `kubernetes` server. Through kubeops it may abort a Promotion and
+re-verify a Stage or refresh a Warehouse by annotation, but must not create a
+Promotion: kubeops writes by server-side apply, Kargo's defaulting webhook
+always rewrites a new Promotion's name, and the object is stored under the URL
+name, so the controller never finds it and the Stage blocks behind it
+(2026-12-28, cert-manager-vcluster). Re-promotion goes through the `kargo` MCP
+server instead: kargo-mcp (`mcp-system`, our image `images/kargo-mcp`) calls
+Kargo's own API, which creates a Promotion the way `kargo promote` does. It has
+three tools, `stage_status`, `available_freight` and `promote`, under one
+`trust: full` entry. `promote` refuses Freight older than the Stage already
+has, so a downgrade still goes to James. Its credential is its own
+ServiceAccount token, which Kargo checks by TokenReview, and ClusterRole
+`kargo-mcp` limits it to reading Kargo objects, creating Promotions and the
+`promote` verb on Stages. It lives only in that pod, not in Hermes or the
+terminal sandbox. They are adapted from the
 repo's `.claude/skills/cluster-triage` and [known issues](../cluster/known-issues.md).[^skills]
 
 **Design system** (`integratn-design`, 2026-11-08). James rejected Hermes's
@@ -300,20 +396,33 @@ Nothing secret goes in regardless.
 
 # Live operational fixes
 
-Hermes can act on the cluster, not only diagnose it, through a second
-kubernetes-mcp-server, `kubernetes-mcp-ops` in `mcp-system` (Hermes's
-`mcp_servers.kubeops`, added 2026-11-08). It exposes only `pods_delete` and
-`resources_create_or_update` (server-side apply), and its ClusterRole
-`kubernetes-mcp-ops` allows only pod delete, node patch (cordon/uncordon) and
-Deployment/StatefulSet/DaemonSet patch (rollout restart); Secrets are denied
-in the server config. Hermes calls it `trust: untrusted` and neither tool
-declares `readOnlyHint`, so every write waits for James's approval in the
-webapp. The `cluster-remediate` skill holds the rules (operational actions
-only, config goes through gitops-fix, one node cordoned at a time, always
-uncordon, never Tower) and the stale-NFS playbook (cordon -> delete ->
-verify on another node -> uncordon). Node patch also permits labels and
-taints and workload patch permits any template change: the approval prompt
-and ArgoCD self-heal are the guards there.
+Hermes has the same cluster access as a Claude thread's admin kubeconfig
+(James, 2026-12-28: "hermes should have all the permissions on the cluster
+that you have"). Its own kubernetes-mcp-server, `kubernetes-mcp-ops` in
+`mcp-system` (no HTTPRoute, only namespace `hermes` may connect), is bound to
+`cluster-admin`; Secret values are denied in the server config, since a
+Claude thread doesn't read them either. Hermes's config puts its tools on
+three entries with the same URL:
+
+| Entry | Tools | Asks James? |
+|---|---|---|
+| `kubernetes` | 12 reads | no |
+| `kubeops` | `resources_create_or_update` (server-side apply, any object), `resources_scale`, `pods_delete` | no (`trust: full`) |
+| `kubeopsgated` | `resources_delete`, `pods_exec` | every call (`trust: untrusted`); refused in unattended runs |
+
+James chose that split on 2026-12-28: everything git or ArgoCD can put back
+runs unattended, deletes and exec wait for him. The `cluster-remediate`
+skill (2.0.0) keeps config changes in git (gitops-fix), allows live writes
+for operations, orphans and emergencies (and says so), and forbids live
+changes to RBAC, CRDs, Namespaces, PVs/PVCs, Kyverno policies and
+`kube-system`. Until 2026-12-28 the server's RBAC allowed only pod delete,
+cordon, rollout restart and the Kargo, ArgoCD and Kyverno-Job remedies.
+
+The approval on `kubeopsgated` holds because Hermes's terminal runs in its
+own pod, `hermes-sandbox` (#1124, James asked for it before this change),
+which has no network path to the MCP servers. Before that, a shell command
+could call the cluster-admin server directly. The browser (Chromium) still
+runs in the agent pod.
 
 ArgoCD syncs go through a third server, `argocd-mcp-ops` (Hermes's
 `mcp_servers.argocdops`, 2026-11-08): mcp-for-argocd with writes on, but its
@@ -324,13 +433,51 @@ includes only `sync_application`, `trust: untrusted`, and cluster-remediate
 says when a sync is appropriate. Token: 1Password `argocd-hermes-ops`/`token`
 (`argocd account generate-token --account hermes-ops`).
 
+# Servers over SSH
+
+James asked on 2026-12-28 for Hermes to reach all of his servers, holocron
+included. When asked how risky commands should wait for him, he chose gated
+tools over plain SSH from the terminal. Hermes's command review only stops
+commands it recognises, and it let `qm stop`, `pct destroy` and file writes
+through.
+
+`ssh-mcp` in `mcp-system` (our image, `images/ssh-mcp`) holds Hermes's own
+key, `hermes@the-cluster` (1Password item `hermes-ssh`). Hermes reaches it
+through two entries:
+
+| Entry | Tools | Asks James? |
+|---|---|---|
+| `servers` | `list_hosts`, `ssh_read` | no |
+| `serversgated` | `ssh_run` | every call; refused in unattended runs |
+
+`ssh_read` runs one command from an allow-list, checked in the server. It
+allows no shell syntax, and programs with write modes only with their read
+subcommands (`systemctl status`, `docker ps`, `qm list`, `zpool status`).
+It refuses flags that write or follow, and paths that look like
+credentials. `ssh_run` runs anything, exactly as written.
+
+- **Who logs in**: root on pve, pve2, tower, datacron, pitdroid,
+  codecylinder and gonkdroid, and jdreier on holocron. These are the same
+  accounts Claude threads use. On pve, pve2 and Tower the key was added to
+  root's `authorized_keys` by hand. The other hosts get it from nix_dots_2
+  `modules/hermes-ssh-key.nix`. Every host accepts the key only from
+  `10.0.4.0/24`, the node network a pod's LAN traffic leaves from.
+- **Host keys are pinned** in the ConfigMap. A changed host key fails.
+- **Network**: only Hermes may call ssh-mcp, and ssh-mcp may reach only the
+  eight addresses on port 22 (`network-policies/ssh-mcp.yaml`). The terminal
+  sandbox has neither the key nor a route to port 22.
+- **Rules** are in the `server-ssh` skill: NixOS changes go through a
+  nix_dots_2 PR, nothing that writes to Tower, never touch 1Password Connect
+  on codecylinder, and holocron is read-only unless James asked.
+
 # Talos (read-only)
 
 Hermes runs `talosctl` (built into the image, v1.13.12) with a talosconfig
 that Talos mints for the `talos.dev` ServiceAccount `hermes-talos`
 (`talos-serviceaccount.yaml`): role `os:reader` only, so Talos refuses every
-write. The Secret is mounted `optional` at `/var/run/secrets/talos.dev` with
-`TALOSCONFIG` set. The endpoint is `talos.default:50000` (control-plane apid);
+write. The Secret is mounted `optional` at `/var/run/secrets/talos.dev` in
+the terminal sandbox (the agent pod until 2026-12-28), with `TALOSCONFIG`
+set. The endpoint is `talos.default:50000` (control-plane apid);
 CiliumNetworkPolicy `allow-talos-api-egress` allows it by entity. It needs
 `live-talos-api-access-hermes.yaml` applied to the three control-plane nodes
 by James (`matchbox/talos-machineconfigs/commands.md` step 2b); until then
@@ -380,14 +527,15 @@ halves).[^github-mcp][^skills]
 
 The host's kubernetes-mcp sees vcluster-media only as synced pods
 (`<pod>-x-media-x-vcluster-media`). Hermes's `kubemedia` server is a second
-read-only kubernetes-mcp-server running **inside** the vcluster (added
-2026-11-08), deployed by the vcluster's own ArgoCD from
+kubernetes-mcp-server running **inside** the vcluster (added 2026-11-08),
+deployed by the vcluster's own ArgoCD from
 `workloads/vcluster-media/addons/kubernetes-mcp`, so its in-cluster
-ServiceAccount token is a vcluster token. It is bound to the built-in `view`
-ClusterRole plus get/list/watch on ArgoCD's `applications`, `applicationsets`
-and `appprojects`; Secrets are also denied in the server config. The only
-kubeconfig the host holds for the vcluster (`vc-vcluster-media`) is
-cluster-admin, which is why nothing crosses the boundary instead. Hermes calls
+ServiceAccount token is a vcluster token. Since 2026-12-28 it is bound to the
+vcluster's `cluster-admin` (like `admin@media-cluster`), Secret values denied
+in the server config, with the same split as the host: `kubemedia` (reads,
+apply, scale, pod delete) unattended, `kubemediagated` (`resources_delete`,
+`pods_exec`) asks. The only kubeconfig the host holds for the vcluster
+(`vc-vcluster-media`) is also cluster-admin, but it never leaves the host: the server uses its own in-vcluster token. Hermes calls
 the synced Service `kubernetes-mcp-x-media-x-vcluster-media.vcluster-media:8080`
 (egress `allow-vcluster-media-mcp-egress`, ingress
 `allow-hermes-kubernetes-mcp-ingress`). Its image is on the `kubernetes-mcp`
@@ -420,9 +568,10 @@ included), a multi-arch image and `readOnlyHint` on every read tool.[^arr-mcp][^
 - **Runs on the Pi** beside Hermes, on `local-nvme` (1 Gi, its SQLite audit,
   log and session files). Not Tower NFS: Bazarr's SQLite corrupted there.
 - **The token is in the Hermes pod** (`ARR_MCP_TOKEN`, Secret
-  `hermes-arr-mcp`), because Hermes sends it as a header. Its terminal could
-  read it and call arr-mcp directly, skipping Hermes's approval prompts; the
-  server's own limits (no destructive tier, preview + confirm) still hold.
+  `hermes-arr-mcp`), because Hermes sends it as a header. Until the terminal
+  moved to its own pod (2026-12-28) the terminal could read it and call
+  arr-mcp directly; the server's own limits (no destructive tier, preview +
+  confirm) hold either way.
 - **House rules** are the `media-house-rules` skill: TV max 1080p (replace,
   never delete first), no bulk writes (Tower), OpenSubtitles' 1,000/day
   shared with Jellyfin, the anime-specials numbering gap.
@@ -476,19 +625,19 @@ v0.21.4, with every key checked against v0.23.0's built-in defaults first.[^opti
   `auto` (1-hour cache for chats, 5-minute for cron, API and subagents).
 - **One-shot runs skip every approval.** `hermes -z` sets
   `HERMES_YOLO_MODE=1` (v0.23.0 `hermes_cli/oneshot.py`), and yolo also skips
-  the `trust: untrusted` MCP gate, so a one-shot run can call kubeops and
-  GitHub writes unprompted. The terminal runs in the same pod as the same uid,
-  so `approvals.deny` blocks `hermes -z`, `--oneshot`, `--yolo`,
+  the `trust: untrusted` MCP gate, so a one-shot run can call kubeopsgated and
+  GitHub deletes unprompted. The terminal sandbox has the `hermes` CLI too
+  (same image) but no API key, config or MCP access, so a nested run there
+  can do nothing; `approvals.deny` still blocks `hermes -z`, `--oneshot`, `--yolo`,
   `HERMES_YOLO_MODE`, `hermes config set` and `approvals.mode`. Deny rules
-  are fnmatch over shell commands and a Python subprocess gets past them, so
-  the real limit is still kubeops's RBAC. Cron and `hermes chat -q` keep the
+  are fnmatch over shell commands and a Python subprocess gets past them. Cron and `hermes chat -q` keep the
   default `deny` for unattended approvals.
 - **Security**: smart approvals with a deny list (`sudo`, piping `curl`/`wget`
   to a shell, `dd` to devices, force-push, `authorized_keys`, `kubectl`), no
   private URLs, secret redaction, no runtime pip installs, internal hosts on the
   website blocklist, agent-written skills scanned, no borrowed external logins,
   no vault CLIs. The guide's `terminal.backend: docker` is impossible in a pod;
-  the pod and its network policy are the sandbox.
+  `hermes-sandbox` over SSH is the equivalent (see Terminal sandbox).
 - **Ops**: sessions are pruned after 90 days, `/dev/shm` is a 1 Gi memory
   volume for Chromium, and a liveness probe on `/health` restarts a wedged
   gateway. `config.yaml` carries `_config_version` (60 on v1.0.8), so Hermes

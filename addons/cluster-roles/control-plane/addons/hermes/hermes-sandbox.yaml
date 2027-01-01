@@ -1,0 +1,291 @@
+# Hermes's terminal sandbox (James, 2026-12-28: move the terminal into its own
+# isolated pod, so the approval he keeps on cluster deletes and pod exec
+# cannot be bypassed).
+#
+# Hermes's terminal tool used to run shell commands in the agent pod itself,
+# which can reach every MCP server Hermes uses and holds its Anthropic key,
+# GitHub-MCP token and cq key in its environment. A command there could call
+# kubernetes-mcp-ops directly and skip the trust: untrusted prompt. Now the
+# agent runs the terminal (and execute_code, and the file tools) over SSH in
+# this pod (terminal.backend: ssh in hermes-config), so:
+#   - this pod holds none of the agent's secrets and has no network path to
+#     mcp-system, the vcluster, cq or the Kubernetes API
+#     (network-policies/hermes.yaml);
+#   - Hermes's command approval (pattern checks + the smart guardian) still
+#     runs in the agent before a command is sent here, and the terminal cannot
+#     change it: config.yaml lives in the agent pod.
+#
+# Same image as the agent (it has sshd since v1.0.8-...-ssh1), so the terminal
+# keeps every tool it had: git, python, talosctl, cq, curl. sshd runs as uid
+# 10000 (the image's `hermes` user), on 2222, key-only, and lets in only the
+# key the agent holds. The read-only talosconfig moved here from the agent,
+# since talosctl only ever ran in the terminal.
+#
+# Keys: one ExternalSecret runs two ESO SSHKey generators once
+# (refreshInterval 0) and templates the files both sides need. The agent
+# mounts the client key and known_hosts; this pod mounts the host key and
+# authorized_keys. Nothing is stored in 1Password: if the Secret is deleted,
+# ESO makes a new pair and Reloader rolls both pods.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: SSHKey
+metadata:
+  name: hermes-sandbox-client
+  namespace: hermes
+spec:
+  keyType: ed25519
+  comment: hermes-agent
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: SSHKey
+metadata:
+  name: hermes-sandbox-host
+  namespace: hermes
+spec:
+  keyType: ed25519
+  comment: hermes-sandbox
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: hermes-sandbox-ssh
+  namespace: hermes
+spec:
+  # Generate once, never rotate on a timer: a rotation would cut a running
+  # terminal session.
+  refreshInterval: "0"
+  target:
+    name: hermes-sandbox-ssh
+    template:
+      engineVersion: v2
+      data:
+        id_ed25519: "{{ .client_privateKey }}"
+        authorized_keys: "restrict {{ .client_publicKey }}"
+        ssh_host_ed25519_key: "{{ .host_privateKey }}"
+        known_hosts: "[hermes-sandbox.hermes.svc.cluster.local]:2222 {{ .host_publicKey }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: SSHKey
+          name: hermes-sandbox-client
+      rewrite:
+        - regexp:
+            source: "(.*)"
+            target: "client_$1"
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: SSHKey
+          name: hermes-sandbox-host
+      rewrite:
+        - regexp:
+            source: "(.*)"
+            target: "host_$1"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-sandbox-sshd
+  namespace: hermes
+data:
+  # Image ships OpenSSH 10.0 (Debian 13). This config was tested run as a
+  # non-root user with OpenSSH 9.6 and 10.6 (2026-12-28): key files
+  # are root:10000 0440 from the Secret mount (fsGroup), which sshd accepts
+  # because it only rejects group/other-readable keys it owns itself; no
+  # /run/sshd needed. A non-root sshd cannot hand out a TTY, and Hermes's
+  # SSH backend never asks for one; authorized_keys says `restrict` anyway.
+  # No forwarding of any kind: the sandbox must not become a tunnel from the
+  # agent pod into the LAN, or the other way. Subsystem sftp is what scp uses.
+  # SetEnv: an SSH session does not inherit the container's env.
+  sshd_config: |
+    Port 2222
+    HostKey /etc/hermes-sandbox/ssh/ssh_host_ed25519_key
+    AuthorizedKeysFile /etc/hermes-sandbox/ssh/authorized_keys
+    PidFile none
+    StrictModes no
+    UsePAM no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PermitRootLogin no
+    AllowUsers hermes
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    GatewayPorts no
+    ClientAliveInterval 30
+    LogLevel INFO
+    SetEnv TALOSCONFIG=/var/run/secrets/talos.dev/config
+    Subsystem sftp internal-sftp
+  # Mounted into the AGENT pod as /etc/ssh/ssh_config.d/hermes-sandbox.conf:
+  # the sandbox's host key is pinned, so a changed key fails instead of being
+  # learned (Hermes passes StrictHostKeyChecking=accept-new, which only adds
+  # unknown hosts).
+  client_config: |
+    Host hermes-sandbox.hermes.svc.cluster.local
+      UserKnownHostsFile /var/run/secrets/hermes-sandbox/known_hosts
+---
+# The terminal's home (/opt/data in this pod: the image's `hermes` user's
+# home). Separate from the agent's hermes-data: the sandbox never sees the
+# agent's state, sessions or credentials. Repo checkouts and scratch files
+# live here and survive restarts.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hermes-sandbox-home
+  namespace: hermes
+spec:
+  storageClassName: local-nvme
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes-sandbox
+  namespace: hermes
+  labels:
+    app.kubernetes.io/name: hermes-sandbox
+  annotations:
+    configmap.reloader.stakater.com/reload: "hermes-sandbox-sshd"
+    secret.reloader.stakater.com/reload: "hermes-sandbox-ssh"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-sandbox
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hermes-sandbox
+    spec:
+      # Beside the agent on the Pi 5 (local-nvme lives there, and the image
+      # is arm64-only).
+      nodeSelector:
+        node.integratn.tech/board: rpi5
+      tolerations:
+        - key: node.integratn.tech/arch
+          operator: Equal
+          value: arm64
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 10000
+        runAsGroup: 10000
+        runAsNonRoot: true
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # local-nvme is a hostPath-backed volume, which ignores fsGroup: hand
+        # the new volume to uid 10000 once.
+        - name: home
+          image: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: ["sh", "-c", "chown 10000:10000 /opt/data && chmod 0700 /opt/data"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, FOWNER]
+          volumeMounts:
+            - name: home
+              mountPath: /opt/data
+      containers:
+        - name: sshd
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4@sha256:3cfba92e37f0a79233122179f551a7dda86e850020a6e342b9159a621f57ea32
+          command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/hermes-sandbox/sshd_config"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: HOME
+              value: /opt/data
+          ports:
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: ssh
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 4
+          # Builds, git and Python run here now, not in the agent.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /opt/data
+            - name: tmp
+              mountPath: /tmp
+            - name: sshd-config
+              mountPath: /etc/hermes-sandbox/sshd_config
+              subPath: sshd_config
+              readOnly: true
+            - name: ssh
+              mountPath: /etc/hermes-sandbox/ssh
+              readOnly: true
+            # Read-only Talos API (talos-serviceaccount.yaml). Optional: the
+            # Secret exists only once the control planes allow os:reader for
+            # this namespace.
+            - name: talos
+              mountPath: /var/run/secrets/talos.dev
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: hermes-sandbox-home
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: sshd-config
+          configMap:
+            name: hermes-sandbox-sshd
+        - name: ssh
+          secret:
+            secretName: hermes-sandbox-ssh
+            defaultMode: 0440
+            items:
+              - key: ssh_host_ed25519_key
+                path: ssh_host_ed25519_key
+              - key: authorized_keys
+                path: authorized_keys
+        - name: talos
+          secret:
+            secretName: hermes-talos
+            optional: true
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-sandbox
+  namespace: hermes
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: hermes-sandbox
+  ports:
+    - name: ssh
+      port: 2222
+      targetPort: ssh

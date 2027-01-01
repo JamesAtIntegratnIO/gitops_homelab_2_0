@@ -52,9 +52,18 @@ nameLabel: kargo-projects
 # healthy measurements to pass. It costs 3 minutes of wall clock on the happy
 # path, which is free: verification runs after the merge is already deployed
 # and gates only the Stage's next promotion.
+#
+# 2026-12-28: still too short. github-mcp went Healthy 10 min after its run
+# started and cilium 20 min (its DaemonSet rolls across every node, Pis
+# included); both sat Verified=False for a week. Chart 0.2.4 adds
+# consecutiveSuccessLimit, so the run now ends Successful at the third
+# healthy measurement in a row: a healthy app passes at 3m + 3m = 6 min
+# (faster than the old fixed 11), and a slow one gets up to 3m + 27 failed
+# measurements = 30 min. Executed by Argo Rollouts (v1.11 here; v1.8+ needed).
 verification:
-  count: 8
-  failureLimit: 5
+  count: 30
+  failureLimit: 27
+  consecutiveSuccessLimit: 3
 
 # Hand opened pull requests to Bosun. Without this the agent runs
 # and Kargo never calls it -- enabling the addon alone deploys a service with
@@ -268,6 +277,10 @@ projects:
         updates:
           - file: addons/cluster-roles/control-plane/addons/cq/cq-server.yaml
             keys: [spec.template.spec.containers.0.image]
+          # The backup CronJob runs the same image; without this it stayed on
+          # v0.12.4 while the server moved on.
+          - file: addons/cluster-roles/control-plane/addons/cq/cq-backup.yaml
+            keys: [spec.jobTemplate.spec.template.spec.containers.0.image]
 
       # ── our own images (images/, built by GitHub Actions) ────────────
       kubectl:
@@ -415,11 +428,13 @@ projects:
       # ── backups ───────────────────────────────────────────────────────
       talosctl:
         scope: images
-        # talosctl must not run ahead of Talos on the nodes (v1.11.5 today),
-        # so the constraint pins the minor; move it with the Talos upgrade.
+        # talosctl must not run ahead of Talos on the nodes (v1.13.12 since
+        # the Dec 2026 upgrade), so the constraint pins the minor; move it
+        # with the next Talos upgrade. It was left on 1.11 after the nodes
+        # went to 1.13, which held the backup job on an old Go/gRPC.
         image:
           repoURL: ghcr.io/siderolabs/talosctl
-          constraint: ">=1.11.0 <1.12.0"
+          constraint: ">=1.13.0 <1.14.0"
           allowTags: ['^v\d+\.\d+\.\d+$']
         verify:
           apps:
@@ -469,6 +484,23 @@ projects:
           - file: addons/clusters/the-cluster/addons/authentik/authentik-redis.yaml
             keys: [spec.template.spec.containers.0.image]
       # ── umami + cloudflared: raw manifests, digest-pinned ───────────
+      mealie:
+        scope: mealie
+        # Added 2027-01-01: Mealie had no target and sat on v3.30.0 through
+        # two security releases (v3.31.0, v3.33.0) with 11 critical CVEs in
+        # Trivy. `patch`: every start runs Alembic migrations against the
+        # datacron database, and a minor's migrations are one-way, so a human
+        # reads minors.
+        image:
+          repoURL: ghcr.io/mealie-recipes/mealie
+          allowTags: ['^v\d+\.\d+\.\d+$']
+        autoMerge: patch
+        verify:
+          apps:
+            - mealie-the-cluster
+        updates:
+          - file: addons/cluster-roles/control-plane/addons/mealie/deployment.yaml
+            keys: [spec.template.spec.containers.0.image]
       umami:
         scope: umami
         # v3 tags are unprefixed and Postgres-only; the `postgresql-v2.*`
@@ -538,7 +570,7 @@ projects:
             - host-exporters-the-cluster
         updates:
           - file: addons/cluster-roles/control-plane/addons/host-exporters/pve-exporter.yaml
-            keys: [spec.template.spec.containers.0.image]
+            keys: [spec.template.spec.containers.0.image, spec.template.spec.containers.1.image]
       unpoller:
         scope: host-exporters
         image:
@@ -752,13 +784,12 @@ projects:
         # which can never be merged. Constrain it to the next legal step and
         # widen this one hop at a time as each lands:
         #   2025.12.4 -> 2026.2.3 -> 2026.5.9 -> 2026.8.7
-        # The image tag is pinned separately in authentik/values.yaml
-        # (global.image.tag) while the chart lags the patched image; a chart
-        # bump here must move that pin too.
+        # If authentik/values.yaml ever pins global.image.tag again (an image
+        # fix ahead of its chart), a chart bump here must move that pin too.
         chart:
           repoURL: https://charts.goauthentik.io
           name: authentik
-          constraint: ">=2026.8.0 <2026.9.0"
+          constraint: ">=2026.11.0 <2026.12.0"
         # Each hop is a one-way database migration on the platform's SSO.
         autoMerge: never
         verify:

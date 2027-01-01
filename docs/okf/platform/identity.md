@@ -4,7 +4,7 @@ title: Identity and sign-in (authentik)
 description: authentik SSO as deployed — which apps it fronts, invite-only enrolment, forced MFA, default-deny app bindings, LAN-only admin.
 tags: [security, authentik, sso, mfa]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T21:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-28T20:40:00Z }
 stale_after: 2027-02-20
 sources:
   - id: authentik-addon
@@ -16,8 +16,8 @@ Split out of [security posture](/platform/security-posture.md) on 2026-12-27
 so authentik changes stop colliding with unrelated security PRs. Public names
 and edge protection are in [public access](/platform/public-access.md).
 
-Authentik 2026.2.3 (`auth.cluster.integratn.tech`; the 2026.8.0
-jump was reverted on 2026-08-22, see the comment in `addons.yaml`) provides
+Authentik 2026.11.1 (`auth.cluster.integratn.tech`; one major.minor per
+hop with a database dump first, see the comment in `addons.yaml`) provides
 OIDC for ArgoCD, Grafana, Open WebUI and Kargo, and proxy auth for the
 landing page, Bosun, Specmarshal, Umami and Qdrant (client secrets via
 1Password; Google OAuth federated). It wears the IntegratnIO brand (logo,
@@ -74,3 +74,14 @@ Access model (since 2026-11-25, blueprints `03`, `11`, `12`, `13`, `14` in
   a forged LAN address can at most force a CAPTCHA.
 - No bootstrap API token. `akadmin` is to be retired in favour of a named admin
   (see the authentik addon README).
+- **Dashboard tiles by location** (blueprint `18-tiles-by-location`,
+  2026-12-28; needs authentik >= 2026.11, which caches the dashboard per
+  client IP). Signed in through Cloudflare (`auth.integratn.tech`), people see
+  only tiles that work outside: Sonarr/Radarr/Mealie on `*.integratn.tech`.
+  At home (LAN or Tailscale) they see the `*.cluster` tiles as before. LAN-only
+  apps carry the `integratn-client-not-home-network` policy negated, under
+  mode `all`. Apps under mode `any` (Open WebUI) and Mealie, whose OIDC client
+  serves both addresses, are hidden (`meta_hide`) and replaced by bookmark
+  tiles (applications with no provider) whose bindings only decide who sees
+  them. `blank://blank` no longer hides an app since 2026.5, and `launch_url`
+  is read-only in a blueprint (use `meta_launch_url`).

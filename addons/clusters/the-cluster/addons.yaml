@@ -191,3 +191,55 @@ udm-cert:
       - CreateNamespace=false
       - ServerSideApply=true
       - RespectIgnoreDifferences=true
+
+terrakube:
+  # Terrakube runs OpenTofu for IntegratnIO/infrastructure (added 2026-12-28).
+  # Chart values: cluster-roles/control-plane/addons/terrakube/values.yaml;
+  # secrets and the http redirect: terrakube-extras/; the namespace and its
+  # NetworkPolicies: network-policies/terrakube.yaml.
+  #
+  # Defined here rather than in cluster-roles/control-plane/addons.yaml for
+  # mealie's reason (that file's size). The layers deep-merge.
+  #
+  # The API migrates its database on start, so merging this is the deploy, and
+  # the datacron role, its password, and the 1Password items have to exist
+  # first (terrakube-extras/README.md). Until then the API crashloops and
+  # nothing else is affected.
+  enabled: true
+  namespace: terrakube
+  releaseName: terrakube
+  chartName: terrakube
+  project: platform-services
+  chartRepository: https://charts.terrakube.io
+  defaultVersion: 4.7.20
+  selectorMatchLabels:
+    cluster_role: control-plane
+  additionalResources:
+    type: manifest
+    path: addons/cluster-roles/control-plane/addons/terrakube-extras
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.target.deletionPolicy
+        - .spec.target.template.mergePolicy
+        - .spec.data[]?.remoteRef.conversionStrategy
+        - .spec.data[]?.remoteRef.decodingStrategy
+        - .spec.data[]?.remoteRef.metadataPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      jqPathExpressions:
+        - .status
+        - .spec.parentRefs[]?.group
+        - .spec.parentRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.group
+        - .spec.rules[]?.backendRefs[]?.kind
+        - .spec.rules[]?.backendRefs[]?.weight
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

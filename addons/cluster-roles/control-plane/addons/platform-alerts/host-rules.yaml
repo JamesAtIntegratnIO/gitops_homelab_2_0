@@ -1,6 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Hosts outside the cluster: holocron (Mac Studio) and pitdroid (NixOS VM),
-# which push node and GitHub-runner metrics from nix_dots_2's host-metrics
+# Hosts outside the cluster: holocron (Mac Studio) and the NixOS guests
+# pitdroid, datacron, codecylinder (on pve) and gonkdroid (on pve2), which
+# push node and GitHub-runner metrics from nix_dots_2's host-metrics
 # modules; Tower (Unraid), Proxmox and UniFi, scraped by the host-exporters
 # addon. Same severity model as prometheus-rules.yaml (critical pages Matrix,
 # warning goes to the digest, info is never sent).
@@ -36,6 +37,9 @@ spec:
                 label_replace(vector(1), "host", "holocron", "", "")
               or label_replace(vector(1), "host", "pitdroid", "", "")
               or label_replace(vector(1), "host", "tower", "", "")
+              or label_replace(vector(1), "host", "datacron", "", "")
+              or label_replace(vector(1), "host", "codecylinder", "", "")
+              or label_replace(vector(1), "host", "gonkdroid", "", "")
             )
             unless on (host) max by (host) (up{job="host-node"} == 1)
           for: 10m
@@ -46,9 +50,9 @@ spec:
             description: >-
               {{ if eq $labels.host "tower" }}Prometheus cannot scrape node_exporter on Tower (10.0.0.12:9100). Either Tower is down or the "Prometheus Node Exporter" plugin is not installed or not running (Unraid > Apps).{{ else if eq $labels.host "holocron" }}holocron has pushed nothing for 10 minutes. Check `sudo launchctl print system/io.integratn.prometheus-agent` and /var/log/prometheus-agent.log, or the Mac is asleep or off.{{ else }}{{ $labels.host }} has pushed nothing for 10 minutes. Check `systemctl status prometheus prometheus-node-exporter` on it, or the VM is down in Proxmox.{{ end }}
             action_url: >-
-              {{ if eq $labels.host "tower" }}http://10.0.0.12/Apps{{ else if eq $labels.host "pitdroid" }}https://192.168.0.10:8006{{ else }}https://github.com/JamesAtIntegratnIO/nix_dots_2/blob/main/docs/holocron/SERVICES.md#host-metrics-system-daemons{{ end }}
+              {{ if eq $labels.host "tower" }}http://10.0.0.12/Apps{{ else if or (eq $labels.host "pitdroid") (eq $labels.host "datacron") (eq $labels.host "codecylinder") }}https://192.168.0.10:8006{{ else if eq $labels.host "gonkdroid" }}https://192.168.0.11:8006{{ else }}https://github.com/JamesAtIntegratnIO/nix_dots_2/blob/main/docs/holocron/SERVICES.md#host-metrics-system-daemons{{ end }}
             action_title: >-
-              {{ if eq $labels.host "tower" }}Unraid apps{{ else if eq $labels.host "pitdroid" }}Proxmox{{ else }}Runbook{{ end }}
+              {{ if eq $labels.host "tower" }}Unraid apps{{ else if or (eq $labels.host "pitdroid") (eq $labels.host "datacron") (eq $labels.host "codecylinder") }}Proxmox{{ else if eq $labels.host "gonkdroid" }}Proxmox (pve2){{ else }}Runbook{{ end }}
 
         # Per filesystem, real disks only. Excluded: read-only volumes (macOS's
         # sealed system snapshot), boot partitions, the APFS helper volumes
@@ -83,7 +87,7 @@ spec:
             action_url: "https://home.cluster.integratn.tech/hosts#host-{{ $labels.host }}"
             action_title: "Host"
 
-    # ── GitHub self-hosted runners (holocron, pitdroid) ─────────────────────
+    # ── GitHub self-hosted runners (holocron, pitdroid, gonkdroid) ──────────
     - name: hosts.runners
       interval: 60s
       rules:
@@ -114,7 +118,7 @@ spec:
             action_url: "https://github.com/JamesAtIntegratnIO/nix_dots_2/blob/main/docs/holocron/SERVICES.md#host-metrics-system-daemons"
             action_title: "Runbook"
 
-    # ── Proxmox VE (192.168.0.10) ────────────────────────────────────────────
+    # ── Proxmox VE: pve (192.168.0.10, instance proxmox) and pve2 (192.168.0.11) ─
     - name: hosts.proxmox
       interval: 60s
       rules:
@@ -127,7 +131,7 @@ spec:
             severity: warning
           annotations:
             summary: "Proxmox metrics are not being collected"
-            description: "Prometheus cannot scrape pve-exporter. Proxmox is unreachable on 8006 or the API token in 1Password (homepage-secret, HOMEPAGE_VAR_PVE_*) was rejected; the exporter pod's log says which."
+            description: "Prometheus cannot scrape pve-exporter for {{ if eq $labels.instance \"pve2\" }}pve2{{ else }}pve{{ end }}. Proxmox is unreachable on 8006 or the API token in 1Password ({{ if eq $labels.instance \"pve2\" }}pve2-exporter{{ else }}homepage-secret, HOMEPAGE_VAR_PVE_*{{ end }}) was rejected; the {{ if eq $labels.instance \"pve2\" }}exporter-pve2{{ else }}exporter{{ end }} container's log says which."
             action_url: "https://grafana.cluster.integratn.tech/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22:%7B%22datasource%22:%22loki%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22%7Bnamespace%3D%5C%22host-exporters%5C%22,container%3D%5C%22exporter%5C%22%7D%22,%22datasource%22:%7B%22type%22:%22loki%22,%22uid%22:%22loki%22%7D%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D%7D"
             action_title: "Exporter logs"
 
@@ -138,23 +142,23 @@ spec:
             severity: critical
           annotations:
             summary: "Proxmox node {{ $labels.id }} is down"
-            description: "Proxmox reports {{ $labels.id }} offline. pitdroid and every other guest on it are down with it."
-            action_url: "https://192.168.0.10:8006"
+            description: "Proxmox reports {{ $labels.id }} offline. Every guest on it is down with it{{ if eq $labels.instance \"pve2\" }} (gonkdroid's runners){{ else }} (Tower, pitdroid, datacron, codecylinder){{ end }}."
+            action_url: "https://{{ if eq $labels.instance \"pve2\" }}192.168.0.11{{ else }}192.168.0.10{{ end }}:8006"
             action_title: "Proxmox"
 
         # Only guests set to start at boot: a guest someone stopped on purpose
         # and left off onboot is not news.
         - alert: ProxmoxGuestDown
           expr: |
-            (pve_up{id=~"(qemu|lxc)/.+"} == 0 and on (id) pve_onboot_status == 1)
-            * on (id) group_left (name) max by (id, name) (pve_guest_info)
+            (pve_up{id=~"(qemu|lxc)/.+"} == 0 and on (instance, id) pve_onboot_status == 1)
+            * on (instance, id) group_left (name) max by (instance, id, name) (pve_guest_info)
           for: 10m
           labels:
             severity: warning
           annotations:
             summary: "Proxmox guest {{ $labels.name }} ({{ $labels.id }}) is stopped"
             description: "{{ $labels.name }} is set to start at boot but has been stopped for 10 minutes."
-            action_url: "https://192.168.0.10:8006/#v1:0:={{ reReplaceAll \"/\" \"%2F\" $labels.id }}"
+            action_url: "https://{{ if eq $labels.instance \"pve2\" }}192.168.0.11{{ else }}192.168.0.10{{ end }}:8006/#v1:0:={{ reReplaceAll \"/\" \"%2F\" $labels.id }}"
             action_title: "Open in Proxmox"
 
         - alert: ProxmoxStorageFilling
@@ -165,7 +169,7 @@ spec:
           annotations:
             summary: "Proxmox storage {{ $labels.id }} is {{ $value | humanizePercentage }} full"
             description: "{{ $labels.id }} has under 10% free. Guests with disks on it will pause or fail writes when it fills."
-            action_url: "https://192.168.0.10:8006/#v1:0:={{ reReplaceAll \"/\" \"%2F\" $labels.id }}"
+            action_url: "https://{{ if eq $labels.instance \"pve2\" }}192.168.0.11{{ else }}192.168.0.10{{ end }}:8006/#v1:0:={{ reReplaceAll \"/\" \"%2F\" $labels.id }}"
             action_title: "Open in Proxmox"
 
     # ── UniFi (192.168.0.1) ──────────────────────────────────────────────────

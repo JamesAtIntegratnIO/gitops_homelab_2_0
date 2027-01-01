@@ -1,0 +1,394 @@
+# Terrakube (addon `terrakube`). The namespace starts from the default-deny
+# Kyverno generates (kyverno-generate-default-deny.yaml); everything each pod
+# is allowed is below.
+#
+# Pods, by label:
+#   api       app.kubernetes.io/component: terrakube-api       :8080
+#   executor  app.kubernetes.io/component: terrakube-executor  :8090
+#   job       app.kubernetes.io/component: terrakube-ephemeral-executor
+#             (one pod per run, a Job the API creates; the label is the
+#             Terrakube variable EPHEMERAL_CONFIG_LABELS, terrakube-extras/
+#             README.md). Everything the executor may do, it may do.
+#   ui        app.kubernetes.io/component: terrakube-ui        :8080
+#   dex       app.kubernetes.io/name: dex                      :5556
+#   valkey    app.kubernetes.io/name: valkey                   :6379
+#
+# The gateway reaches ui, api and dex. That needs both halves: the ingress
+# rule here and allow-terrakube-egress in the nginx-gateway namespace at the
+# bottom, or requests hang with zero bytes.
+#
+# Inside pods, terrakube-api.cluster.integratn.tech (Dex's issuer, the API's
+# public URL) and auth.cluster.integratn.tech (authentik) are rewritten to the
+# gateway's Service by CoreDNS (coredns/configmap.yaml), because the gateway's
+# MetalLB VIP does not hairpin from a pod. So the pods that use those names
+# get the gateway on 443 (allow-gateway-egress).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: terrakube
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: terrakube
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The gateway's data plane to the UI, the API and Dex.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-ingress
+  namespace: terrakube
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-api, terrakube-ui]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nginx-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nginx-gateway-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-ingress-dex
+  namespace: terrakube
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dex
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nginx-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nginx-gateway-nginx
+      ports:
+        - protocol: TCP
+          port: 5556
+---
+# API <-> executor: the API hands jobs to the executor on 8090; the executor
+# reports back to the API on 8080 (AzBuilderApiUrl, the internal Service).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-executor
+  namespace: terrakube
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-executor, terrakube-ephemeral-executor]
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: terrakube-api
+      ports:
+        - protocol: TCP
+          port: 8090
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: terrakube-api
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-executor-api
+  namespace: terrakube
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: terrakube-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [terrakube-executor, terrakube-ephemeral-executor]
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: terrakube-executor
+      ports:
+        - protocol: TCP
+          port: 8090
+---
+# Valkey: the API and the executor only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-valkey
+  namespace: terrakube
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-valkey-egress
+  namespace: terrakube
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+# The API's database: datacron, 10.0.3.1 (not a node address, so ipBlock works).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-egress
+  namespace: terrakube
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: terrakube-api
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.3.1/32
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# Public internet on 443, every RFC1918 range excepted:
+#   api       R2 (state, plans, logs), GitHub (repositories, OpenTofu release
+#             list), Terrakube's extensions repository
+#   executor  the same, plus OpenTofu and provider downloads
+#             (registry.opentofu.org, github.com) and whatever the providers
+#             call -- today the Cloudflare API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internet-egress
+  namespace: terrakube
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# The executor to 1Password Connect (connect.integratn.tech, 10.0.1.139, a
+# NixOS LXC outside the cluster): the 1Password provider in a workspace reads
+# its items there with OP_CONNECT_TOKEN.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-onepassword-connect-egress
+  namespace: terrakube
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-executor, terrakube-ephemeral-executor]
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.139/32
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# The API creates, watches and deletes the ephemeral executor Jobs (Role from
+# the chart's rbac-api.yaml, api.ephemeralExecution in terrakube/values.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-api-kube-apiserver
+  namespace: terrakube
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: terrakube-api
+  egress:
+    - toEntities:
+        - kube-apiserver
+---
+# The gateway on 443, for the names CoreDNS sends there (see top):
+#   api       Dex's discovery document and keys (token validation)
+#   executor  the API's public URL (the HTTP state backend it writes)
+#   dex       authentik (discovery, code exchange)
+# Two rules, the same pair as mealie.yaml's allow-authentik-egress: Cilium sees
+# the gateway's LB VIP (10.0.4.205) as a CIDR identity, not the endpoint.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-gateway-egress
+  namespace: terrakube
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [terrakube-api, terrakube-executor, terrakube-ephemeral-executor]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: nginx-gateway
+            app.kubernetes.io/name: nginx-gateway-nginx
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toCIDR:
+        - 10.0.4.205/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-gateway-egress-dex
+  namespace: terrakube
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dex
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: nginx-gateway
+            app.kubernetes.io/name: nginx-gateway-nginx
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toCIDR:
+        - 10.0.4.205/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# The egress half, in the gateway's own namespace: nginx to the UI and API on
+# 8080 and Dex on 5556. Additive to allow-nginx-dataplane in nginx-gateway.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-terrakube-egress
+  namespace: nginx-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nginx-gateway-nginx
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: terrakube
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [terrakube-api, terrakube-ui]
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: terrakube
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: dex
+      ports:
+        - protocol: TCP
+          port: 5556

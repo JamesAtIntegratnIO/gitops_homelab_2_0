@@ -336,12 +336,16 @@ data:
         # identifier the lookup never matched the binding the first apply
         # made: every re-apply tried to create a duplicate ("policy, target,
         # order must make a unique set") and rolled the whole blueprint back.
-        # This policy is bound only here, so it identifies the binding.
+        # Identified by policy + order. Since 18-tiles-by-location the same
+        # policy is also bound to apps (orders 10 and 50), so policy alone
+        # matched an app binding, tried to move it onto this gate and rolled
+        # the blueprint back (2026-12-28). Order 0 of this policy is reserved
+        # for this gate: never bind it at order 0 anywhere else.
         identifiers:
           policy: !KeyOf not-home-policy
+          order: 0
         attrs:
           target: !KeyOf password-home-only-binding
-          order: 0
           enabled: true
           negate: false
           timeout: 30
@@ -685,10 +689,13 @@ data:
           name: Open WebUI
           provider: !Find [authentik_providers_oauth2.oauth2provider, [name, openwebui-provider]]
           open_in_new_tab: true
-          launch_url: https://chat.cluster.integratn.tech
           group: Platform Services
           meta_icon: /static/dist/assets/images/apps/open-webui.svg
           meta_description: AI Platform Assistant
+          # The dashboard tile is `tile-open-webui` (18-tiles-by-location.yaml),
+          # which only shows on the home network. This app is the OIDC client
+          # and keeps its group bindings untouched.
+          meta_hide: true
           # homelab OR open-webui-users (bindings in 11-access-groups.yaml)
           policy_engine_mode: any
 
@@ -1247,6 +1254,12 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "openid"]]
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "email"]]
             - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "profile"]]
+            # authentik issues a refresh token only when the client asks for
+            # offline_access AND the provider maps it. Without one, Hermes's
+            # native-app sign-in (the mobile apps) hands the phone an empty
+            # refresh token, so every refresh fails with 400 "refresh_token
+            # required" and the app has to sign in again (2026-12-30).
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, "offline_access"]]
           include_claims_in_id_token: true
           issuer_mode: per_provider
           sub_mode: hashed_user_id
@@ -2060,5 +2073,430 @@ data:
           order: 0
           enabled: true
           negate: false
+          timeout: 30
+          failure_result: false
+  18-tiles-by-location.yaml: |
+    # Authentik Blueprint: dashboard tiles that depend on where you are
+    #
+    # James, 2026-12-28: someone signed in from outside (auth.integratn.tech,
+    # through Cloudflare) got tiles for *.cluster.integratn.tech, which only
+    # resolve on the LAN. Outside, the dashboard should show only what works
+    # outside; at home nothing changes.
+    #
+    # "Outside" is the existing policy integratn-client-not-home-network (03):
+    # true for any request that came through Cloudflare (Cf-Ray /
+    # Cf-Connecting-Ip, which the client cannot strip) or from a non-private
+    # address. Tailscale counts as home, and the LAN-only tiles work there.
+    #
+    #   LAN-only apps     bound to that policy NEGATED, under mode `all` next to
+    #                     their group binding: shown and usable at home only.
+    #                     None of them can be reached from outside anyway, so
+    #                     this takes nothing away.
+    #   Sonarr / Radarr   the LAN apps (forward-auth) as above, plus a bookmark
+    #                     tile each for sonarr/radarr.integratn.tech shown only
+    #                     outside, to media-management.
+    #   Mealie            the `mealie` app is the OIDC client for BOTH addresses,
+    #                     so it gets no location binding (that would break the
+    #                     outside sign-in). It is hidden, and two bookmark tiles
+    #                     stand in: LAN address at home, public address outside.
+    #   Open WebUI        mode `any` (three groups), so a location binding would
+    #                     let everyone at home in. The app is hidden instead and
+    #                     a home-only tile stands in, with the same groups.
+    #
+    # A bookmark tile is an application with no provider: it only links. Its
+    # bindings decide who SEES it, nothing else; access is still decided by the
+    # real application.
+    #
+    # Needs authentik >= 2026.11: earlier versions cache each user's dashboard
+    # for 24h per user, so the first place you opened it from would stick.
+    # 2026.11 keys that cache by client IP too.
+    #
+    # New LAN-only app: add a home binding below. New public address: add a
+    # tile, and if the app is `any`, hide it and tile it like Open WebUI.
+    version: 1
+    metadata:
+      name: tiles-by-location
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    entries:
+      # The location policy comes from 03; the groups from 11.
+      - model: authentik_blueprints.metaapplyblueprint
+        attrs:
+          identifiers:
+            name: authentication-flows
+          required: true
+      - model: authentik_blueprints.metaapplyblueprint
+        attrs:
+          identifiers:
+            name: access-groups
+          required: true
+
+      # --- groups-only checks for tiles of `any` apps ----------------------
+      # Same groups as the real app's bindings (11-access-groups.yaml and
+      # authentik-blueprints-mealie). Change both together.
+      - model: authentik_policies_expression.expressionpolicy
+        identifiers:
+          name: integratn-tile-open-webui-groups
+        id: open-webui-groups
+        attrs:
+          expression: |
+            return any(
+                ak_is_group_member(request.user, name=name)
+                for name in ("homelab", "open-webui-users", "home-family")
+            )
+
+      - model: authentik_policies_expression.expressionpolicy
+        identifiers:
+          name: integratn-tile-mealie-groups
+        id: mealie-groups
+        attrs:
+          expression: |
+            return any(
+                ak_is_group_member(request.user, name=name)
+                for name in ("authentik Admins", "mealie-users", "home-family")
+            )
+
+      # --- LAN-only applications: home network only ------------------------
+      # Order 50 keeps clear of the group bindings (0-20) on the same target.
+      # Never bind integratn-client-not-home-network at order 0: 03 finds its
+      # password gate binding by (policy, order 0).
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, argocd]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, grafana]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, qdrant]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, kargo]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, bosun]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, specmarshal]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, license-desk]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, umami]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, homepage]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, hermes]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, terrakube]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, sonarr]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, radarr]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, bazarr]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !Find [authentik_core.application, [slug, sabnzbd]]
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 50
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      # --- bookmark tiles ---------------------------------------------------
+      # Sonarr through Cloudflare Access; outside only.
+      - model: authentik_core.application
+        identifiers:
+          slug: tile-sonarr-away
+        id: tile-sonarr-away
+        attrs:
+          name: Sonarr
+          provider: null
+          meta_launch_url: https://sonarr.integratn.tech
+          open_in_new_tab: true
+          group: Media
+          meta_icon: /static/dist/assets/images/apps/sonarr.svg
+          meta_description: TV library (away from home)
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-sonarr-away
+          group: !Find [authentik_core.group, [name, media-management]]
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-sonarr-away
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 10
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+
+      # Radarr through Cloudflare Access; outside only.
+      - model: authentik_core.application
+        identifiers:
+          slug: tile-radarr-away
+        id: tile-radarr-away
+        attrs:
+          name: Radarr
+          provider: null
+          meta_launch_url: https://radarr.integratn.tech
+          open_in_new_tab: true
+          group: Media
+          meta_icon: /static/dist/assets/images/apps/radarr.svg
+          meta_description: Movie library (away from home)
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-radarr-away
+          group: !Find [authentik_core.group, [name, media-management]]
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-radarr-away
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 10
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+
+      # Mealie at home.
+      - model: authentik_core.application
+        identifiers:
+          slug: tile-mealie-home
+        id: tile-mealie-home
+        attrs:
+          name: Mealie
+          provider: null
+          meta_launch_url: https://mealie.cluster.integratn.tech
+          open_in_new_tab: true
+          group: Household
+          meta_icon: /static/dist/assets/images/apps/mealie.svg
+          meta_description: Recipes, meal plans and shopping lists
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-mealie-home
+          policy: !KeyOf mealie-groups
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-mealie-home
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 10
+          enabled: true
+          negate: true
+          timeout: 30
+          failure_result: false
+
+      # Mealie through Cloudflare; outside only.
+      - model: authentik_core.application
+        identifiers:
+          slug: tile-mealie-away
+        id: tile-mealie-away
+        attrs:
+          name: Mealie
+          provider: null
+          meta_launch_url: https://mealie.integratn.tech
+          open_in_new_tab: true
+          group: Household
+          meta_icon: /static/dist/assets/images/apps/mealie.svg
+          meta_description: Recipes, meal plans and shopping lists
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-mealie-away
+          policy: !KeyOf mealie-groups
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-mealie-away
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 10
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+
+      # Open WebUI is LAN-only: home only.
+      - model: authentik_core.application
+        identifiers:
+          slug: tile-open-webui
+        id: tile-open-webui
+        attrs:
+          name: Open WebUI
+          provider: null
+          meta_launch_url: https://chat.cluster.integratn.tech
+          open_in_new_tab: true
+          group: Platform Services
+          meta_icon: /static/dist/assets/images/apps/open-webui.svg
+          meta_description: AI Platform Assistant
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-open-webui
+          policy: !KeyOf open-webui-groups
+        attrs:
+          order: 0
+          enabled: true
+          negate: false
+          timeout: 30
+          failure_result: false
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf tile-open-webui
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, integratn-client-not-home-network]]
+        attrs:
+          order: 10
+          enabled: true
+          negate: true
           timeout: 30
           failure_result: false

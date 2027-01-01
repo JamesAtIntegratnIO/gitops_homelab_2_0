@@ -4,7 +4,7 @@ argocd-vcluster:
   namespace: argocd
   releaseName: argo-cd
   project: platform
-  defaultVersion: 10.17.2
+  defaultVersion: 10.20.15
   chartRepository: "https://argoproj.github.io/argo-helm"
   selector:
     matchExpressions:
@@ -230,7 +230,7 @@ kube-prometheus-stack-agent:
   chartName: kube-prometheus-stack
   project: platform-services
   chartRepository: https://prometheus-community.github.io/helm-charts
-  defaultVersion: 93.11.1
+  defaultVersion: 96.14.1
   valuesFolderName: kube-prometheus-stack-agent
   selector:
     matchExpressions:
@@ -347,7 +347,7 @@ cert-manager-vcluster:
   chartName: cert-manager
   project: platform-services
   chartRepository: https://charts.jetstack.io
-  defaultVersion: v1.21.3
+  defaultVersion: v1.22.0
   annotationsApp:
     argocd.argoproj.io/sync-wave: "-1"
   selector:

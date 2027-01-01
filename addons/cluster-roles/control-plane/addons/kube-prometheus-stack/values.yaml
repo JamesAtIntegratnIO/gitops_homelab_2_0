@@ -60,6 +60,17 @@ alertmanager:
       - name
     # Certificate expiry is a ladder (expired > <3d > <14d > not-ready). Only
     # the most severe rung should reach Matrix for a given certificate.
+    # A Kargo stage whose verification Failed/Errored is also Verified=False,
+    # so KargoStageNotVerified fired as a second alert for the same stuck
+    # stage (2026-12-28: 5 stages -> 10 alerts). Keep the one that names the
+    # cause. NotVerified still fires on its own for any other reason.
+    - source_matchers:
+      - alertname = KargoVerificationFailed
+      target_matchers:
+      - alertname = KargoStageNotVerified
+      equal:
+      - namespace
+      - stage
     - source_matchers:
       - alertname = CertificateExpired
       target_matchers:
@@ -197,8 +208,6 @@ prometheus:
     enableFeatures:
     - exemplar-storage
     retention: 15d
-    secrets:
-    - etcd-client-cert
     # Tuned probes: kube-apiserver-burnrate.rules can spike to 5s+ evaluation,
     # causing the default 3s liveness timeout to fail. See k/k#134080.
     containers:
@@ -261,7 +270,6 @@ kubeControllerManager:
   serviceMonitor:
     enabled: true
     https: true
-    insecureSkipVerify: true
 kubeScheduler:
   enabled: true
   endpoints:
@@ -275,7 +283,6 @@ kubeScheduler:
   serviceMonitor:
     enabled: true
     https: true
-    insecureSkipVerify: true
 # kube-state-metrics: set resource requests/limits and tune probes to prevent
 # transient 503 liveness failures caused by short CPU starvation on busy nodes.
 kube-state-metrics:
@@ -336,13 +343,13 @@ kube-state-metrics:
 # 2026-11-08. The filesystem collector cannot answer it either: the chart's
 # default excludes /var/lib/kubelet, where every pod's NFS volume is mounted.
 #
-# Setting extraArgs REPLACES the chart's list, so the first two entries are the
-# chart defaults copied verbatim (kube-prometheus-stack 88.5.3); the third is the
-# addition. Re-check the first two when the chart is bumped.
+# Only the addition goes in extraArgs. Since chart 90 the node-exporter
+# subchart sets the filesystem mount-points-exclude and fs-types-exclude flags
+# itself, outside extraArgs; copying them here as well (as was needed up to
+# 88.5.3) makes node_exporter exit with "flag ... cannot be repeated", which
+# crash-looped the first pod of the 96.14.1 rollout on 2027-01-01.
 prometheus-node-exporter:
   extraArgs:
-    - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
-    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
     - --collector.mountstats
 
 # kube-proxy is replaced by Cilium eBPF — nothing to monitor
@@ -359,15 +366,33 @@ kubeEtcd:
   serviceMonitor:
     enabled: true
     scheme: https
-    insecureSkipVerify: false
-    serverName: localhost
-    caFile: /etc/prometheus/secrets/etcd-client-cert/ca.crt
-    certFile: /etc/prometheus/secrets/etcd-client-cert/server.crt
-    keyFile: /etc/prometheus/secrets/etcd-client-cert/server.key
+    # Chart 90+ rejects the old caFile/certFile/keyFile (paths on the
+    # Prometheus filesystem); the operator now reads the Secret itself, so
+    # prometheusSpec.secrets no longer mounts it. No bearer token to etcd:
+    # it authenticates the client certificate.
+    authorization: null
+    tlsConfig:
+      serverName: localhost
+      insecureSkipVerify: false
+      ca:
+        secret:
+          name: etcd-client-cert
+          key: ca.crt
+      cert:
+        secret:
+          name: etcd-client-cert
+          key: server.crt
+      keySecret:
+        name: etcd-client-cert
+        key: server.key
     metricRelabelings:
     - action: labeldrop
       regex: pod
 grafana:
+  # The grafana chart 15 adds a `helm test` Pod (hook: test). Argo CD does not
+  # run Helm tests, so it would only be an extra object to drift.
+  testFramework:
+    enabled: false
   defaultDashboardsEnabled: true
   defaultDashboardsTimezone: browser
   sidecar:
@@ -444,9 +469,6 @@ grafana:
     allowPrivilegeEscalation: false
     capabilities:
       drop: [ALL]
-  extraEmptyDirMounts:
-    - name: tmp
-      mountPath: /tmp
   initChownData:
     enabled: false
   podSecurityContext:

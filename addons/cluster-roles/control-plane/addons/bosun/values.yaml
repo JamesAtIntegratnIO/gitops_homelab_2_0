@@ -85,7 +85,12 @@ llm:
   # only question was "does a local model work at all"; now that Bosun is being
   # asked to EXPLAIN a rendered diff and not merely classify it, the larger
   # model is worth the latency -- nothing waits on this call.
-  model: qwen/qwen3.8-27b
+  #
+  # 2026-12-28: incoai/Qwen3.8-27B-Splash, the 27B build kept in LM Studio on
+  # the workstation. qwen/qwen3.8-27b is no longer downloaded there, and every
+  # triage logged "could not reach the model". LM Studio loads this one on
+  # demand when a request names it.
+  model: incoai/Qwen3.8-27B-Splash
   # Generous: a local model reasoning over a 15k-token chart diff takes
   # minutes, and nothing is waiting on it.
   timeout: 10m
@@ -193,6 +198,14 @@ gate:
 
 triage:
   maxAttempts: 2
+  # Merge a held promotion's PR when Bosun's own read is clean (bosun 0.40.0+):
+  # addons-gate green on the head it read, the render changed, the explanation
+  # asked for no human, the chart diff covered the bump, and the target is not
+  # `autoMerge: never`. Pinned to that head SHA; the ruleset still applies.
+  # James chose this on 2026-12-28 so held upgrades stop waiting on a person
+  # with nothing more to read. bosun, kargo-pipelines and authentik stay
+  # `never` and are still merged by hand.
+  mergeClean: true
   # Where a fix may land. Everything else is refused -- and CI config, the
   # gate and the Kargo target list are refused regardless, by a deny-list the
   # agent's own configuration cannot remove from.

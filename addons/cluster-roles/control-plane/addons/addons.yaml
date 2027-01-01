@@ -506,19 +506,19 @@ authentik:
   # while the 2025.12.4 pods kept serving. Nothing migrated; SSO never went down.
   #
   # The supported path is one major.minor at a time, latest patch of each:
-  #   2025.12.4 -> 2026.2.3 -> 2026.5.9 -> 2026.8.7
+  #   2025.12.4 -> 2026.2.3 -> 2026.5.9 -> 2026.8.7 -> 2026.11.1
   # Each hop runs one-way database migrations, so take them deliberately and
   # back the authentik database up first -- not as an unattended Kargo merge.
-  # The Kargo target is constrained to the current line (>=2026.8.0 <2026.9.0);
+  # The Kargo target is constrained to the current line (>=2026.11.0 <2026.12.0);
   # widen it a step at a time as each hop lands.
   #
-  # IMAGE NEWER THAN THE CHART (2026-11-25): the 2026.5.9 / 2026.8.7 images fix
-  # that day's critical advisories (GHSA-hp5v-fgcf-jhrh, GHSA-jw8g-8f5p-9pwm,
-  # GHSA-55mc-jpww-xm3p) but the newest charts were 2026.5.6 / 2026.8.6, so
-  # authentik/values.yaml pins global.image.tag. Move or drop that pin in the
-  # same change as any chart bump here, or the chart and image drift apart.
+  # 2026.11 (2026-12-28) is wanted for the tile list: from 2026.11 authentik
+  # caches each user's application dashboard per client IP, so tiles that
+  # depend on where you sign in from (home vs Cloudflare) are right at once.
+  # Chart and image are both 2026.11.1, so global.image.tag is no longer
+  # pinned; pin it again only if an image fix lands before its chart.
   # Pre-upgrade dumps on holocron ~/Backups/authentik-pre-2026.*.dump
-  defaultVersion: 2026.8.7
+  defaultVersion: 2026.11.1
   selector:
     matchExpressions:
       - key: cluster_role
@@ -556,7 +556,7 @@ kube-prometheus-stack:
   chartName: kube-prometheus-stack
   project: platform-services
   chartRepository: https://prometheus-community.github.io/helm-charts
-  defaultVersion: 88.5.3
+  defaultVersion: 96.14.1
   selector:
     matchExpressions:
       - key: cluster_role
@@ -599,7 +599,7 @@ loki:
   chartName: loki
   project: platform-services
   chartRepository: https://grafana-community.github.io/helm-charts
-  defaultVersion: 21.6.7
+  defaultVersion: 22.8.4
   selector:
     matchExpressions:
       - key: cluster_role
@@ -688,7 +688,7 @@ podinfo:
   chartName: podinfo
   project: platform-services
   chartRepository: https://stefanprodan.github.io/podinfo
-  defaultVersion: 6.17.0
+  defaultVersion: 7.1.0
   valuesObject:
     replicaCount: 1
     resources:
@@ -713,7 +713,7 @@ trivy-operator:
   chartName: trivy-operator
   project: platform-services
   chartRepository: https://aquasecurity.github.io/helm-charts/
-  defaultVersion: 0.38.1
+  defaultVersion: 0.39.0
   selector:
     matchExpressions:
       - key: cluster_role
@@ -816,7 +816,7 @@ open-webui:
   namespace: ai
   chartName: open-webui
   chartRepository: "https://helm.openwebui.com/"
-  defaultVersion: 18.5.0
+  defaultVersion: 19.3.0
   project: platform-services
   selector:
     matchExpressions:
@@ -949,7 +949,7 @@ argo-rollouts:
   chartName: argo-rollouts
   project: platform-services
   chartRepository: https://argoproj.github.io/argo-helm
-  defaultVersion: 2.43.12
+  defaultVersion: 2.44.3
   annotationsApp:
     argocd.argoproj.io/sync-wave: "-1"
   selectorMatchLabels:
@@ -1040,7 +1040,7 @@ bosun:
   # blueprint ConfigMap. Published at bosun.cluster.integratn.tech, behind
   # authentik forward-auth. `web.httpRoute` stays OFF: the chart's route
   # cannot carry the filter that puts authentik in front.
-  defaultVersion: 0.39.4
+  defaultVersion: 0.40.0
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/bosun
@@ -1497,7 +1497,7 @@ kargo-projects:
   # Every call before it died at Kargo's own config validation -- the body
   # rendered as an object where the http step requires a string -- and
   # `continueOnError` on that step meant nothing ever said so.
-  defaultVersion: 0.2.3
+  defaultVersion: 0.2.4
   selectorMatchLabels:
     cluster_role: control-plane
   syncPolicy:

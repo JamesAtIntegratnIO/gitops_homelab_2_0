@@ -4,8 +4,8 @@ title: The delivery gate and Bosun — judging and repairing version-bump PRs
 description: What stands between Kargo opening a pull request and the merge — the Bosun agent running the gitops-gate render-diff in-cluster against the live ArgoCD inventory, publishing the required addons-gate check itself, then deterministically repairing dropped-API-version reds, proposing policy-checked fixes, explaining green gates, and escalating decisions as handoffs.
 tags: [delivery, gate, bosun, kargo, triage, llm]
 status: stable
-generated: { by: claude-code/claude-opus-5, at: 2026-08-25T04:40:00Z }
-stale_after: 2026-09-25
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-28T16:30:00Z }
+stale_after: 2027-01-28
 sources:
   - id: gate-config
     resource: ../../../.bosun.yaml
@@ -44,7 +44,7 @@ manifests in this repository still declare it** — that last count is the
 gate's own scan, which is what lets a repair turn the red green.
 
 **Bosun** runs in-cluster (the [bosun addon][addon], comments as
-`bosun-mate[bot]`, status context `bosun`, model `qwen/qwen3.8-27b` on the
+`bosun-mate[bot]`, status context `bosun`, model `incoai/Qwen3.8-27B-Splash` on the
 workstation via LM Studio). Kargo's promotion POSTs it every **gated** PR —
 the [`triage:` hook][hook] with `when: gated`, so auto-merging patch bumps
 never reach it. On a red gate it repairs dropped-served-version findings
@@ -53,7 +53,11 @@ report names, **no model call**, verified by the gate's recount), applies
 model-proposed scalar fixes behind a deny-list/scope/corroboration policy,
 and escalates everything else as a handoff naming the file, key and decision.
 On a green gate it explains what the bump actually changed and flags renders
-that still warrant eyes. It never fails a check, never closes a PR, and its
+that still warrant eyes. Since bosun 0.40.0 (`triage.mergeClean: true`,
+2026-12-28) it also **merges** a held PR whose read was clean: gate green on
+that head, render changed, no flag, chart diff covered the bump, target not
+`autoMerge: never`; the merge is pinned to the head SHA. A green `bosun`
+status alone only means triage finished. It never fails a check, never closes a PR, and its
 deny-list — enforced in code, plus a GitHub App with **no** `workflows`
 permission — keeps it from ever touching CI or the merge policy. It cannot
 change which gate judges it either, though the mechanism moved: the gate is

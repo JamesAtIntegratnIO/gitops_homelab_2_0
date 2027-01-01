@@ -1,10 +1,10 @@
 # Mealie, the recipe manager / meal planner / shopping list: the official image,
 # one replica, plain manifests, Postgres on datacron. Recipe images and
-# backups live on the PVC below; everything else is in the database.
+# backups live on the PVC in pvc.yaml; everything else is in the database.
 #
-# THE IMAGE IS NOT KARGO-TRACKED YET. It is pinned by tag and digest, but its
-# target is not in kargo-projects/values.yaml (that file is 50 KB and this PR
-# could not safely rewrite it). Add a `mealie` target in a follow-up.
+# THE IMAGE IS KARGO-TRACKED (target `mealie`, since 2027-01-01). Kargo's
+# yaml-update edits the FIRST document of a file, so the Deployment must stay
+# the first document here; the PVC lives in pvc.yaml for that reason.
 #
 # THE ENTRYPOINT NEEDS FIVE CAPABILITIES, AND KYVERNO WOULD TAKE THEM ALL.
 # Mealie's run.sh starts as root, chowns /app, then switches to PUID/PGID
@@ -18,24 +18,6 @@
 # every uid to 99:100 (docs/okf/platform/storage.md); run.sh carries on after
 # it, and any uid can read and write the volume, so nothing else is needed.
 # No runAsNonRoot and no read-only root: the entrypoint needs root first.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: mealie-data
-  namespace: mealie
-  labels:
-    app.kubernetes.io/name: mealie
-  annotations:
-    # Recipe images are only here. Pruning the app must not delete them.
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: config-nfs-client
-  resources:
-    requests:
-      storage: 5Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,6 +30,45 @@ metadata:
     # (envFrom, read once, at start) or, once the OIDC change is merged, the
     # OIDC Secret. Naming a Secret that does not exist yet is harmless.
     secret.reloader.stakater.com/reload: "mealie-db,mealie-oidc"
+    # Trivy reports 46 "exposed secrets" in this image, none of them Mealie's or
+    # ours. yt-dlp (recipe import from video) ships public API tokens for the
+    # sites it reads: 21 JWTs and one AWS-style key id in 10 extractor modules,
+    # counted once in the .py and again in its compiled .pyc. The other two
+    # are the test TLS keys python-ldap ships in its `slapdtest` helper.
+    #
+    # trivy-operator reads this annotation (via the ReplicaSet, which copies
+    # Deployment annotations) and passes it as TRIVY_SKIP_FILES to this
+    # workload's scan Job only. The list names exact files, so a new secret
+    # anywhere else in the image, or a new yt-dlp extractor with a token, is
+    # still reported. None of these files is a package manifest, so the
+    # vulnerability scan is unchanged. Paths are for v3.33.0 (Python 3.14);
+    # if a Mealie bump moves them the findings come back, which is the point.
+    # Trivy splits the value on commas and keeps spaces, so it must stay one
+    # string with no spaces: each `\` below joins the next line with nothing
+    # in between. Checked 2027-01-01: Trivy 0.77.0 on this digest, 46 -> 0.
+    trivy-operator.aquasecurity.github.io/skip-files: "\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/adultswim.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/adultswim.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/aenetworks.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/aenetworks.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/blackboardcollaborate.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/blackboardcollaborate.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/cloudflarestream.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/cloudflarestream.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/espn.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/espn.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/go.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/go.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/nbc.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/nbc.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/shahid.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/shahid.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/tbs.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/tbs.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/vice.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/vice.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/slapdtest/certs/client.key,\
+      /opt/mealie/lib/python3.14/site-packages/slapdtest/certs/server.key"
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -71,7 +92,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mealie
-          image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+          image: ghcr.io/mealie-recipes/mealie:v3.33.0@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
           ports:
             - name: http
               containerPort: 9000
@@ -105,11 +126,17 @@ spec:
             - name: TZ
               value: UTC
             # Sign in with authentik (provider `mealie`, blueprint
-            # authentik-blueprints-mealie). Password login STAYS ON, with no
-            # auto-redirect, so a broken OIDC setup cannot lock anyone out;
-            # turn it off (ALLOW_PASSWORD_LOGIN=false, OIDC_AUTO_REDIRECT=true)
-            # once OIDC is proven. The issuer URL is per provider.
+            # authentik-blueprints-mealie). The issuer URL is per provider.
             - name: OIDC_AUTH_ENABLED
+              value: "true"
+            # Straight to authentik, no "Sign in with authentik" button (James,
+            # 2026-12-28). The login page sends the browser to /api/auth/oauth,
+            # the same request the button makes, so the public route's
+            # proxy_redirect still points it at auth.integratn.tech. Signing out
+            # lands on /login?direct=1, which does not redirect, so it does not
+            # sign you straight back in. /login?direct=1 is also the way to the
+            # password form, which stays on as the fallback if OIDC breaks.
+            - name: OIDC_AUTO_REDIRECT
               value: "true"
             - name: OIDC_PROVIDER_NAME
               value: authentik

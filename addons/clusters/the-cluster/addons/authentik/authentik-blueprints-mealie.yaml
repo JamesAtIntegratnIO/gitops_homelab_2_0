@@ -126,8 +126,13 @@ data:
           name: Mealie
           provider: !KeyOf mealie-provider
           open_in_new_tab: true
-          launch_url: https://mealie.cluster.integratn.tech
           group: Household
+          # Two dashboard tiles stand in for this one (18-tiles-by-location.yaml
+          # in authentik-blueprints-configmap): mealie.cluster at home,
+          # mealie.integratn.tech through Cloudflare. This app is the OIDC
+          # client both addresses sign in with, so it must NOT get a location
+          # binding, or Mealie sign-in from outside breaks.
+          meta_hide: true
           meta_description: Recipes, meal plans and shopping lists
           # Either binding below is enough.
           policy_engine_mode: any

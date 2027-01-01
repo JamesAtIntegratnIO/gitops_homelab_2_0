@@ -82,7 +82,7 @@ spec:
               # Must not run ahead of the Talos version on the nodes (v1.11.x);
               # Kargo tracks this line under addons.targets.talosctl and the
               # constraint there is bumped together with the Talos upgrade.
-              image: ghcr.io/siderolabs/talosctl:v1.11.6@sha256:9f7d71e27190f19f04cbd5ad59752af75e54920c4601072cef93a578097be1b9
+              image: ghcr.io/siderolabs/talosctl:v1.13.14@sha256:b5dcfbb7c52fc889298863e7c4808ea480990b9efd3f09e0901d1da7ec3823c2
               args:
                 - --nodes=$(NODE_IP)
                 - --endpoints=$(NODE_IP)

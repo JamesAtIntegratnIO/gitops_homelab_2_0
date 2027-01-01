@@ -50,6 +50,9 @@ data:
         # keeps the hostname (and therefore the TLS SNI and the OIDC issuer claim)
         # identical while taking a path that exists.
         rewrite name auth.cluster.integratn.tech nginx-gateway-nginx.nginx-gateway.svc.cluster.local
+        # Same reason for Terrakube's API (addon terrakube): Dex's issuer and the
+        # HTTP state backend URL the executor writes to are both on this name.
+        rewrite name terrakube-api.cluster.integratn.tech nginx-gateway-nginx.nginx-gateway.svc.cluster.local
 
         kubernetes cluster.local in-addr.arpa ip6.arpa {
             pods insecure

@@ -1,22 +1,29 @@
+{{/* One row per alert name, critical first, in the rule's own words (its
+     summary) so a person can read it without knowing the rule names; the
+     name is the small print. Info alerts are only counted: they never need
+     anyone. Each row opens that alert on the Needs you tab. */}}
 {{ $r := newRequest (concat (.Options.StringOr "am" "") "/api/v2/alerts") | withParameter "active" "true" | withParameter "silenced" "false" | withParameter "inhibited" "false" | getResponse }}
 {{ $all := $r.JSON.Array "" }}
-{{ $n := 0 }}{{ range $all }}{{ $s := .String "labels.severity" }}{{ if or (eq $s "critical") (eq $s "warning") (eq $s "info") }}{{ $n = add $n 1 }}{{ end }}{{ end }}
+{{ $n := 0 }}{{ $info := 0 }}{{ range $all }}{{ $s := .String "labels.severity" }}{{ if or (eq $s "critical") (eq $s "warning") }}{{ $n = add $n 1 }}{{ else if eq $s "info" }}{{ $info = add $info 1 }}{{ end }}{{ end }}
 {{ if ne $r.Response.StatusCode 200 }}
   <p class="hl-none">Not recorded: Alertmanager answered {{ $r.Response.Status }}.</p>
 {{ else if eq $n 0 }}
-  <div class="hl-callout ok"><span class="hl-tag ok">Quiet</span> Nothing is firing.</div>
+  <div class="hl-callout ok"><span class="hl-tag ok">Quiet</span> Nothing needs you.{{ if gt $info 0 }} <span class="color-subdue">{{ $info }} info only.</span>{{ end }}</div>
 {{ else }}
-  <ul class="list list-gap-10 collapsible-container" data-collapse-after="6">
+  <ul class="list list-gap-10 collapsible-container" data-collapse-after="5">
     {{ range unique "labels.alertname" (sortByString "labels.severity" "asc" $all) }}
       {{ $sev := .String "labels.severity" }}{{ $name := .String "labels.alertname" }}
-      {{ if or (eq $sev "critical") (eq $sev "warning") (eq $sev "info") }}
+      {{ if or (eq $sev "critical") (eq $sev "warning") }}
         {{ $c := 0 }}{{ range $all }}{{ if eq (.String "labels.alertname") $name }}{{ $c = add $c 1 }}{{ end }}{{ end }}
-        <li class="hl-row">
-          <a class="color-highlight text-truncate" href="/needs-you#alert-{{ $name }}" title="{{ or (.String "annotations.summary") $name }}">{{ $name }}</a>
-          <span class="shrink-0"><span class="hl-num color-subdue">×{{ $c }}</span>
-            <span class="hl-tag {{ if eq $sev "critical" }}bad{{ else if eq $sev "warning" }}warn{{ end }}">{{ $sev }}</span></span>
+        <li>
+          <div class="hl-row">
+            <a class="color-highlight text-truncate" href="/needs-you#alert-{{ $name }}" title="{{ or (.String "annotations.summary") $name }}">{{ or (.String "annotations.summary") $name }}</a>
+            <span class="hl-tag shrink-0 {{ if eq $sev "critical" }}bad{{ else }}warn{{ end }}">{{ $sev }}</span>
+          </div>
+          <div class="hl-role">{{ $name }}{{ if gt $c 1 }} · <span class="hl-num">{{ $c }}</span> like this{{ end }}</div>
         </li>
       {{ end }}
     {{ end }}
   </ul>
+  {{ if gt $info 0 }}<p class="size-h6 color-subdue" style="margin-top:.8rem">Plus {{ $info }} info-level, nothing to do.</p>{{ end }}
 {{ end }}

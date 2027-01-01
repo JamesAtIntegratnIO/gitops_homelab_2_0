@@ -1,0 +1,102 @@
+# kargo-mcp (mcp-system/kargo-mcp.yaml): Hermes -> kargo-mcp -> Kargo's API.
+# Each an ADDITIONAL policy, so mcp-system.yaml, hermes.yaml and kargo.yaml
+# are untouched.
+#
+#   hermes-agent  --8000-->  kargo-mcp  (hermes egress, mcp-system ingress)
+#   kargo-mcp     --8080-->  kargo-api  (mcp-system egress, kargo ingress)
+#
+# The kargo-api Service listens on 80 and targets 8080; NetworkPolicy matches
+# the pod port after Service translation, so both halves name 8080.
+# Not the terminal sandbox: it has no route to kargo-mcp or to kargo-api.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kargo-mcp-egress
+  namespace: hermes
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hermes-agent
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-system
+          podSelector:
+            matchLabels:
+              app: kargo-mcp
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-hermes-to-kargo-mcp
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: kargo-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hermes
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hermes-agent
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kargo-mcp-to-kargo-api
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: kargo-mcp
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kargo
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kargo-mcp-ingress
+  namespace: kargo
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-system
+          podSelector:
+            matchLabels:
+              app: kargo-mcp
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -18,9 +18,12 @@ rules:
   - apiGroups: ["argoproj.io"]
     resources: ["applications"]
     verbs: ["get", "list"]
-  # Read pods + secrets (for readiness + kubeconfig check)
+  # Read pods (readiness). No secrets here: the kubeconfig check reads only
+  # Secret vc-<name> in each vcluster's namespace, which the
+  # vcluster-orchestrator-v2 pipeline grants per vcluster with a Role
+  # (<name>-status-reader, resourceNames-scoped) since 2027-01-01.
   - apiGroups: [""]
-    resources: ["pods", "secrets"]
+    resources: ["pods"]
     verbs: ["get", "list"]
   # Read Kratix Work/WorkPlacement
   - apiGroups: ["platform.kratix.io"]

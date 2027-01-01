@@ -125,12 +125,19 @@ data:
       provider: "anthropic"
       default: "claude-sonnet-5-5"
     terminal:
-      # Commands run inside this pod: no Docker socket, no host access. The
-      # optimization guide's hardened profile wants terminal.backend: docker;
-      # a Kubernetes pod has no Docker, so the pod is the sandbox instead:
-      # non-root uid 10000 after init, all capabilities dropped but six, and
-      # egress limited to the public internet (network-policies/hermes.yaml).
-      backend: "local"
+      # Commands, execute_code and the file tools run over SSH in the
+      # hermes-sandbox pod (hermes-sandbox.yaml), not in this one (James,
+      # 2026-12-28). This pod can reach every MCP server and holds Hermes's
+      # keys in its env; a local terminal could call kubernetes-mcp-ops
+      # directly and skip the untrusted-server prompt. The sandbox has neither.
+      # Approval checks still run here, before a command is sent. The key and
+      # the pinned host key are from the hermes-sandbox-ssh Secret; ssh reads
+      # the pin through /etc/ssh/ssh_config.d/hermes-sandbox.conf.
+      backend: "ssh"
+      ssh_host: "hermes-sandbox.hermes.svc.cluster.local"
+      ssh_port: 2222
+      ssh_user: "hermes"
+      ssh_key: "/var/run/secrets/hermes-sandbox/id_ed25519"
 
     # ---- Tuning from OnlyTerp/hermes-optimization-guide (written for
     # v0.21.4), every key checked against v0.23.0's DEFAULT_CONFIG on
@@ -252,27 +259,43 @@ data:
       auto_prune: true
       retention_days: 90
 
-    # ---- Cluster access, read-only, through the platform's own MCP servers
+    # ---- Cluster access through the platform's own MCP servers
     # (addons/.../mcp-system, docs/mcp.md), called by Service DNS: the
     # NetworkPolicies are allow-mcp-system-egress (hermes.yaml) and
     # allow-hermes-ingress (mcp-system.yaml). Hermes holds no kube or ArgoCD
-    # credentials: what it can see is what those servers' RBAC allows.
-    #   kubernetes  read_only=true, ClusterRole kubernetes-mcp-viewer (no secrets)
+    # credentials: what it can do is what those servers' RBAC allows.
+    #   kubernetes  kubernetes-mcp-ops, cluster-admin, Secret values hidden
+    #   kubemedia   same inside vcluster-media
     #   grafana     --disable-write; its --allowed-hosts already lists this host
     #   argocd      MCP_READ_ONLY=true and the mcp-readonly account
     # The shared github-mcp (gateway, read-only, client token) is not used;
     # Hermes has its own github-mcp-hermes for GitOps PRs (below).
     # trust: untrusted makes Hermes ask before any tool that does not declare
-    # readOnlyHint. Every kubernetes and grafana tool declares it. No argocd
+    # readOnlyHint. kubernetes and kubemedia are trust: full since 2026-12-28:
+    # after kubernetes-mcp went v0.1.3 -> v0.2.0 (#973) Hermes refused its
+    # resources_list as an unapproved call on an untrusted server, and a
+    # non-interactive run (`hermes chat` with no TTY, cron) has nobody to
+    # approve, so the kargo-health skill could not even list Stages. Their
+    # include lists hold only reads; the writes are on kubeops/kubemedia and
+    # the gated entries below. grafana tools declare readOnlyHint. No argocd
     # tool does, so argocd is trust: full (James, 2026-11-07): argocd-mcp runs
     # MCP_READ_ONLY=true with the mcp-readonly account, so it cannot write,
     # and an approval prompt would block scheduled health checks that have
     # nobody to answer it. The include lists are the second guard: a tool
     # added in a server upgrade stays off until it is named here.
     mcp_servers:
+      # Since 2026-12-28 (James: "hermes should have all the permissions on
+      # the cluster that you have") `kubernetes`, `kubeops` and
+      # `kubeopsgated` all point at Hermes's own kubernetes-mcp-ops, which
+      # runs as cluster-admin with Secret values hidden. The split is only
+      # about asking: reads and create/update/scale/pod-delete run
+      # unattended; resources_delete and pods_exec (can't be undone) are on
+      # `kubeopsgated`, trust: untrusted, so each waits for James. The
+      # shared, gateway-facing kubernetes-mcp (view-only) is no longer used
+      # by Hermes.
       kubernetes:
-        url: "http://kubernetes-mcp.mcp-system.svc.cluster.local:8080/mcp"
-        trust: "untrusted"
+        url: "http://kubernetes-mcp-ops.mcp-system.svc.cluster.local:8080/mcp"
+        trust: "full"
         timeout: 60
         tools:
           include:
@@ -294,9 +317,12 @@ data:
       # the vcluster's own API (its Deployments, PVCs, events, ArgoCD
       # Applications) with a vcluster `view` token. No Secrets.
       # workloads/vcluster-media/addons/kubernetes-mcp.
+      # Since 2026-12-28 the vcluster server runs as the vcluster's
+      # cluster-admin (Secret values hidden). Same split as on the host:
+      # `kubemedia` unattended, `kubemediagated` asks.
       kubemedia:
         url: "http://kubernetes-mcp-x-media-x-vcluster-media.vcluster-media.svc.cluster.local:8080/mcp"
-        trust: "untrusted"
+        trust: "full"
         timeout: 60
         tools:
           include:
@@ -306,17 +332,29 @@ data:
             - "pods_list"
             - "pods_list_in_namespace"
             - "pods_log"
+            - "pods_top"
             - "resources_get"
             - "resources_list"
+            - "resources_create_or_update"
+            - "resources_scale"
+            - "pods_delete"
           resources: false
           prompts: false
-      # Operational actions: kubernetes-mcp-ops in mcp-system, which exposes
-      # only these two tools and whose RBAC allows only pod delete, node patch
-      # (cordon/uncordon) and Deployment/StatefulSet/DaemonSet patch (rollout
-      # restart). trust: full since James's decision of 2026-11-25 (approving
-      # each remediation step was busywork). The guards are that RBAC, the
-      # include list below and the rules in the cluster-remediate skill. To
-      # bring the per-call approval back, set trust to "untrusted" again.
+      kubemediagated:
+        url: "http://kubernetes-mcp-x-media-x-vcluster-media.vcluster-media.svc.cluster.local:8080/mcp"
+        trust: "untrusted"
+        timeout: 60
+        tools:
+          include:
+            - "resources_delete"
+            - "pods_exec"
+          resources: false
+          prompts: false
+      # Writes that ArgoCD or git can put back: server-side apply (any
+      # object), scale, delete a pod (its controller recreates it). trust:
+      # full since James's decision of 2026-11-25 (approving each
+      # remediation step was busywork). The cluster-remediate skill keeps
+      # config changes in git.
       kubeops:
         url: "http://kubernetes-mcp-ops.mcp-system.svc.cluster.local:8080/mcp"
         trust: "full"
@@ -325,6 +363,20 @@ data:
           include:
             - "pods_delete"
             - "resources_create_or_update"
+            - "resources_scale"
+          resources: false
+          prompts: false
+      # The two that can't be undone: delete any object, exec in a pod.
+      # trust: untrusted and neither declares readOnlyHint, so each call
+      # waits for James; an unattended run (no TTY) is refused.
+      kubeopsgated:
+        url: "http://kubernetes-mcp-ops.mcp-system.svc.cluster.local:8080/mcp"
+        trust: "untrusted"
+        timeout: 60
+        tools:
+          include:
+            - "resources_delete"
+            - "pods_exec"
           resources: false
           prompts: false
       grafana:
@@ -648,6 +700,52 @@ data:
             - "cart_link"
           resources: false
           prompts: false
+      # SSH to James's servers through ssh-mcp (mcp-system/ssh-mcp.yaml, our
+      # own image, images/ssh-mcp; James, 2026-12-28). He chose "SSH through
+      # gated read/run tools": `servers` holds list_hosts and ssh_read (one
+      # command from a read-only allow-list, checked in the server), so it
+      # runs unattended; `serversgated` holds ssh_run (any command), trust
+      # untrusted, so James approves every call and an unattended run is
+      # refused. Same URL, as with kubeops/kubeopsgated. The key is only in
+      # the ssh-mcp pod. Skill: server-ssh.
+      servers:
+        url: "http://ssh-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "full"
+        timeout: 120
+        tools:
+          include:
+            - "list_hosts"
+            - "ssh_read"
+          resources: false
+          prompts: false
+      serversgated:
+        url: "http://ssh-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "untrusted"
+        timeout: 620
+        tools:
+          include:
+            - "ssh_run"
+          resources: false
+          prompts: false
+      # Kargo through its own API (mcp-system/kargo-mcp.yaml, our image,
+      # images/kargo-mcp). The only way Hermes creates a Promotion: kubeops'
+      # resources_create_or_update is server-side apply, and a Promotion
+      # written that way is orphaned (2026-12-28). Trust full, like the other
+      # undoable changes James lets run unattended; promote refuses an older
+      # Freight than the Stage has, so a downgrade still goes to James. The
+      # credential is kargo-mcp's own ServiceAccount token, in its pod only.
+      # Skill: kargo-health.
+      kargo:
+        url: "http://kargo-mcp.mcp-system.svc.cluster.local:8000/mcp"
+        trust: "full"
+        timeout: 60
+        tools:
+          include:
+            - "stage_status"
+            - "available_freight"
+            - "promote"
+          resources: false
+          prompts: false
     # ---- Features, 2026-11-07. Only free ones that need no key beyond
     # Anthropic and send nothing to Nous. Already on by default in v0.23.0 and
     # left alone: memory and user profile, skills, session_search, cron (the
@@ -671,13 +769,31 @@ data:
       local:
         model: "base"
         unload_after_idle_seconds: 600
-    # Defaults, pinned so an upstream default change cannot turn them on.
+    # Usage sharing with Nous stays off. offer_version records the "No thanks"
+    # answer: without it Hermes (>= v1.0.x, OFFER_VERSION 2) reads an off answer
+    # as unseen and re-shows the "Share usage stats?" banner in the webapp and
+    # dashboard on every visit. Clicking "No thanks" there writes it to the PVC
+    # config.yaml, which this ConfigMap overwrites at the next start, so the
+    # answer has to live here. Bump offer_version if upstream bumps OFFER_VERSION
+    # (hermes_cli/observability/shared_metrics_consent.py).
     telemetry:
       shared_metrics:
         enabled: false
         send: false
+        offer_version: 2
     cron:
       allow_agent_scheduling: false   # the agent may not schedule its own jobs
+    # User plugins are opt-in. The only one is hermes-mobile-app-connector
+    # (2026-12-29), which the Hermes iOS/Android apps pair with for push
+    # notifications: baked into our image (lazy installs are off) and copied
+    # to /opt/data/plugins by the `plugins` init container at every start.
+    # Pairing lives in /opt/data/plugin-data on the PVC. Pushes go out to the
+    # relay the app names at pairing, over the internet-egress rule; previews
+    # are AES-256-GCM encrypted on this side. Its mobile_* device tools reach
+    # nothing until a phone grants an agent access.
+    plugins:
+      enabled:
+        - hermes-mobile-app-connector
 
     # The browser UIs, behind nginx-gateway (internal only, LAN/Tailscale):
     #   Webapp     https://hermes.cluster.integratn.tech        -> 9120
@@ -709,7 +825,10 @@ data:
         self_hosted:
           issuer: "https://auth.cluster.integratn.tech/application/o/hermes/"
           client_id: "hermes"
-          scopes: "openid profile email"
+          # offline_access: authentik returns a refresh token only for it
+          # (the provider maps it, 10-hermes-provider.yaml). The mobile apps
+          # renew their sign-in with that token.
+          scopes: "openid profile email offline_access"
   # Hermes's persona, copied to /opt/data/SOUL.md by the config init container
   # on every start. Ted's voice from Bill & Ted's Excellent Adventure (James,
   # 2026-11-24), written from a read of the whole script: the table is how Ted
@@ -786,12 +905,12 @@ metadata:
     # config.yaml in on every start) and the three skill ConfigMaps (subPath
     # mounts never update in place). Without it a merged config change sat
     # unused until someone ran a rollout restart by hand.
-    configmap.reloader.stakater.com/reload: "hermes-config,hermes-skills,hermes-skill-design,hermes-skill-secrets"
+    configmap.reloader.stakater.com/reload: "hermes-config,hermes-skills,hermes-skill-design,hermes-skill-secrets,hermes-sandbox-sshd"
     # ... and when one of the Secrets read through env changes (the Anthropic
-    # and API-server keys, the arr-mcp token, the cq key). Not hermes-talos:
-    # that is a mounted volume, which updates in place without a restart.
+    # and API-server keys, the arr-mcp token, the cq key), and the sandbox
+    # SSH key pair, which ESO only remakes if its Secret is deleted.
     # A rollout ends any conversation in flight.
-    secret.reloader.stakater.com/reload: "hermes-agent,hermes-arr-mcp,hermes-cq"
+    secret.reloader.stakater.com/reload: "hermes-agent,hermes-arr-mcp,hermes-cq,hermes-sandbox-ssh"
 spec:
   replicas: 1
   strategy:
@@ -845,6 +964,24 @@ spec:
             - name: config
               mountPath: /config
               readOnly: true
+        # The mobile app connector plugin from our image (images/hermes-agent,
+        # stage `mobile`), copied fresh at every start so the image pins its
+        # version, the same way config.yaml follows the ConfigMap. Runs the
+        # Hermes image only for its files; same capabilities as `config`.
+        - name: plugins
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4@sha256:3cfba92e37f0a79233122179f551a7dda86e850020a6e342b9159a621f57ea32
+          command:
+            - sh
+            - -c
+            - rm -rf /opt/data/plugins/hermes-mobile-app-connector && mkdir -p /opt/data/plugins && cp -r /opt/hermes-plugins/hermes-mobile-app-connector /opt/data/plugins/ && chown 10000:10000 /opt/data/plugins && chown -R 10000:10000 /opt/data/plugins/hermes-mobile-app-connector
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE]
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
         # Hermes writes its real log to /opt/data/logs/agent.log, not stdout
         # (stdout had 63 lines in 22 h against ~18,000 in agent.log), so Loki
         # never saw it. This native sidecar (restartPolicy: Always) copies new
@@ -877,7 +1014,7 @@ spec:
               readOnly: true
       containers:
         - name: hermes
-          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12@sha256:7fe96db820c525afd98be90024c86774e1da0f33a0cf7468448ca746e13d3257
+          image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/hermes-agent:v1.0.8-stt-cq0.19.2-tc1.13.12-ssh1-mob2.0.4@sha256:3cfba92e37f0a79233122179f551a7dda86e850020a6e342b9159a621f57ea32
           args: ["gateway", "run"]
           # s6 /init runs as root to chown /opt/data, then s6-setuidgid drops
           # every service to uid 10000, and s6-svscan signals those processes.
@@ -920,8 +1057,6 @@ spec:
               value: "1"
             # faster-whisper's ctranslate2 threads (cpu_threads=0 defers to
             # this). Keep equal to limits.cpu so it is not throttled.
-            - name: TALOSCONFIG
-              value: /var/run/secrets/talos.dev/config
             - name: OMP_NUM_THREADS
               value: "4"
             # arr-mcp's bearer token, read by mcp_servers.arr's header. Its own
@@ -995,11 +1130,16 @@ spec:
             # 4Gi limit.
             - name: dshm
               mountPath: /dev/shm
-            # Read-only Talos API (talos-serviceaccount.yaml). Optional: the
-            # Secret only exists once the control-plane nodes allow os:reader
-            # for this namespace.
-            - name: talos
-              mountPath: /var/run/secrets/talos.dev
+            # Client key for the terminal sandbox (hermes-sandbox.yaml).
+            # Root-owned 0444: ssh rejects a group/other-readable key only
+            # when it owns the file itself. Not the host key or
+            # authorized_keys: those are the sandbox's.
+            - name: sandbox-ssh
+              mountPath: /var/run/secrets/hermes-sandbox
+              readOnly: true
+            - name: sandbox-ssh-config
+              mountPath: /etc/ssh/ssh_config.d/hermes-sandbox.conf
+              subPath: client_config
               readOnly: true
             # Cluster skills from git, one subPath per file (see skills.yaml
             # for why not a plain ConfigMap mount).
@@ -1034,6 +1174,10 @@ spec:
             - name: skills
               mountPath: /opt/hermes-skills/homelab/talos-node-health/SKILL.md
               subPath: talos-node-health.md
+              readOnly: true
+            - name: skills
+              mountPath: /opt/hermes-skills/homelab/server-ssh/SKILL.md
+              subPath: server-ssh.md
               readOnly: true
             - name: skills
               mountPath: /opt/hermes-skills/homelab/knowledge-memory/SKILL.md
@@ -1089,11 +1233,18 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Gi
-        - name: talos
+        - name: sandbox-ssh
           secret:
-            secretName: hermes-talos
-            optional: true
+            secretName: hermes-sandbox-ssh
             defaultMode: 0444
+            items:
+              - key: id_ed25519
+                path: id_ed25519
+              - key: known_hosts
+                path: known_hosts
+        - name: sandbox-ssh-config
+          configMap:
+            name: hermes-sandbox-sshd
         - name: data
           persistentVolumeClaim:
             claimName: hermes-data

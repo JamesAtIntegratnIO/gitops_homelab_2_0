@@ -1,0 +1,304 @@
+# Terrakube (chart terrakube, addon `terrakube`): runs OpenTofu for the
+# IntegratnIO/infrastructure repo, so nobody runs `tofu apply` on a laptop.
+# Added 2026-12-28. LAN only.
+#
+#   UI        https://terrakube.cluster.integratn.tech
+#   API       https://terrakube-api.cluster.integratn.tech (also Dex at /dex,
+#             and what `tofu login` / a `cloud {}` block point at)
+#   sign-in   authentik -> Dex -> Terrakube. Only `authentik Admins` may sign
+#             in (authentik-blueprints-terrakube), and that group is
+#             Terrakube's admin group (security.adminGroup).
+#   database  datacron Postgres 10.0.3.1, database and role `terrakube`
+#   storage   Cloudflare R2 bucket `integratn-terrakube` (state, plans, logs),
+#             off-site, through the chart's S3/"minio" settings
+#   redis     the chart's Valkey, in memory only (job queue and live logs)
+#
+# Every secret comes from terrakube-extras/secrets.yaml (ExternalSecrets); the
+# chart's own Secret templates are switched off with existingSecret, so no
+# secret is ever in these values. See terrakube-extras/README.md for the
+# 1Password items and the first-run steps.
+#
+# THE 1PASSWORD PROVIDER: OpenTofu inherits the executor's environment, so
+# OP_CONNECT_HOST and OP_CONNECT_TOKEN below make every `provider
+# "onepassword" {}` in a workspace read 1Password through Connect, with no
+# desktop app and no change to the .tf files. The token is a READ-ONLY Connect
+# token for the homelab vault (item `terrakube-op-connect`), not the External
+# Secrets one, which can write.
+
+name: terrakube
+
+security:
+  useOpenLDAP: false
+  # A group NAME from the `groups` claim authentik sends through Dex.
+  adminGroup: authentik Admins
+  # Dex's static client for the UI and `tofu login` (dex.config below).
+  dexClientId: terrakube
+  dexClientScope: "email openid profile offline_access groups"
+  # Only used by the chart's own secrets, which are off. Left empty on purpose:
+  # the real values are generated in terrakube-extras/secrets.yaml.
+  patSecret: ""
+  internalSecret: ""
+
+# --- Dex ---------------------------------------------------------------------
+# authentik is Dex's only connector (authentik's own Terrakube integration
+# guide does it this way). Dex expands $VARS in its config from its
+# environment, so the client secret comes from the terrakube-dex-oidc Secret
+# and never sits in this file.
+dex:
+  enabled: true
+  image:
+    tag: v2.46.1
+    digest: sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+  # Its RBAC is only for the "kubernetes" storage type (CRDs); storage is memory.
+  rbac:
+    create: false
+  envVars:
+    - name: AUTHENTIK_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: terrakube-dex-oidc
+          key: client-id
+    - name: AUTHENTIK_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: terrakube-dex-oidc
+          key: client-secret
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  config:
+    issuer: https://terrakube-api.cluster.integratn.tech/dex
+    # In memory: a Dex restart signs everyone out of Terrakube, nothing else.
+    storage:
+      type: memory
+    web:
+      http: 0.0.0.0:5556
+      allowedOrigins:
+        - https://terrakube.cluster.integratn.tech
+    oauth2:
+      responseTypes: ["code", "token", "id_token"]
+      skipApprovalScreen: true
+    connectors:
+      - type: oidc
+        id: authentik
+        name: authentik
+        config:
+          # Inside the cluster this name goes to the gateway's Service
+          # (CoreDNS rewrite), so the issuer matches what browsers see.
+          issuer: https://auth.cluster.integratn.tech/application/o/terrakube/
+          clientID: $AUTHENTIK_CLIENT_ID
+          clientSecret: $AUTHENTIK_CLIENT_SECRET
+          redirectURI: https://terrakube-api.cluster.integratn.tech/dex/callback
+          scopes: ["openid", "profile", "email", "groups"]
+          # authentik puts group NAMES in `groups`; Terrakube compares them to
+          # security.adminGroup and to the teams it is given.
+          insecureEnableGroups: true
+          insecureSkipEmailVerified: true
+          userNameKey: preferred_username
+    staticClients:
+      - id: terrakube
+        name: Terrakube
+        public: true
+        redirectURIs:
+          - https://terrakube.cluster.integratn.tech
+          - /device/callback
+          # `tofu login terrakube-api.cluster.integratn.tech`
+          - http://localhost:10000/login
+          - http://localhost:10001/login
+
+# --- Storage: Cloudflare R2 ----------------------------------------------------
+# R2 speaks S3. The chart's S3-with-endpoint path is called `minio`; it only
+# switches on when all four fields are non-empty, so the two keys hold a
+# placeholder. With existingSecret on (api/executor below) those fields are
+# never written anywhere: the real keys are in the 1Password item
+# `terrakube-r2`, read by terrakube-extras/secrets.yaml. R2 treats the
+# region the chart hard-codes (us-east-1) as "auto".
+storage:
+  defaultStorage: false
+  httpBackend: true
+  minio:
+    bucketName: integratn-terrakube
+    endpoint: https://48c3b529371f46df78fd25553d626906.r2.cloudflarestorage.com
+    accessKey: from-terrakube-r2-secret
+    secretKey: from-terrakube-r2-secret
+
+# --- Valkey (job queue, live logs) ---------------------------------------------
+valkey:
+  image:
+    tag: "9.0.9@sha256:81b77c3a752eb99f0f7dcf8a3d02597417746bda602a8ecf07d0f156c956b1fa"
+  auth:
+    enabled: true
+    usersExistingSecret: terrakube-generated
+    aclUsers:
+      default:
+        permissions: "~* &* +@all"
+        passwordKey: TerrakubeRedisPassword
+        # The parent chart's default is a public password; the subchart
+        # renders it into terrakube-valkey-auth unless blanked. Unused: the
+        # password above comes from usersExistingSecret.
+        password: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+# --- API -----------------------------------------------------------------------
+api:
+  image: docker.io/azbuilder/api-server
+  version: "2.34.4@sha256:843d647e439cd12879b1a781d40baa419344f18e0b0cdeb35ba520712479925e"
+  existingSecret: true
+  # PatSecret, InternalSecret, TerrakubeRedisPassword (generated in-cluster)
+  # and DatasourcePassword + the R2 keys (1Password).
+  secrets:
+    - terrakube-generated
+    - terrakube-api-external
+  defaultDatabase: false
+  defaultRedis: true
+  loadSampleData: false
+  properties:
+    databaseType: POSTGRESQL
+    databaseHostname: 10.0.3.1
+    databaseName: terrakube
+    databaseUser: terrakube
+    databaseSchema: public
+    databaseSslMode: require
+    databasePort: "5432"
+    redisPort: "6379"
+    executorUrl: http://terrakube-executor-service:8090
+  # Netty's direct memory. The image's Paketo memory calculator sets
+  # -XX:MaxDirectMemorySize=10M unless told otherwise, and reading the
+  # executor's "202 Accepted" reply then fails with OutOfDirectMemoryError
+  # (used 10444800, max 10485760, seen 2026-12-29). The API takes that as a
+  # failed dispatch: it marks the job failed and cancels every pending step,
+  # while the executor runs the step anyway. A one-step plan still looks fine;
+  # a plan, approval, apply job ends failed straight after its plan. The
+  # calculator keeps an explicit flag and takes it out of the heap.
+  env:
+    - name: JAVA_TOOL_OPTIONS
+      value: "-XX:MaxDirectMemorySize=64m"
+    # api.ephemeralExecution.backoffLimit is only rendered when it is truthy,
+    # so 0 has to be set here. Kubernetes' default is 6 retries, and a retried
+    # pod would run a step again: never for an apply.
+    - name: ExecutorEphemeralBackoffLimit
+      value: "0"
+  # --- Ephemeral executors: one Kubernetes Job per run ---
+  # A run in the executor Deployment dies with that pod, so a rollout or a
+  # restart in the middle of an apply kills the apply (registry job 70,
+  # 2026-12-29). With this on, the API starts a Job for each step instead,
+  # from the executor image below, and nothing restarts it.
+  #
+  # It is switched on per workspace (or for the whole organization) by the
+  # Terrakube variable TERRAKUBE_ENABLE_EPHEMERAL_EXECUTOR=true, together with
+  # the EPHEMERAL_CONFIG_* variables that give the pod its config map, labels,
+  # service account and memory. Those live in Terrakube, not here; the list
+  # is in terrakube-extras/README.md. A workspace without them still runs in
+  # the Deployment.
+  #
+  # The chart's configMapName and podAnnotations are not read by 2.34.3, which
+  # is why the config map goes through a Terrakube variable too.
+  serviceAccountName: terrakube-api
+  ephemeralExecution:
+    enabled: true
+    # The executor's own Secrets plus the Connect settings, copied in as files
+    # (emptyDirSecret). The executor reads and shreds them; the image's
+    # entrypoint first puts OP_CONNECT_HOST and OP_CONNECT_TOKEN in the
+    # environment for OpenTofu (images/terrakube-executor).
+    secretName:
+      - terrakube-generated
+      - terrakube-executor-external
+      - terrakube-op-connect
+    emptyDirSecret: true
+    initSecretImage: "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+    # Far longer than any run here; it only stops a hung one.
+    activeDeadlineSeconds: "3600"
+    # Long enough to read a failed pod's log before the Job is deleted.
+    ttlSecondsAfterFinished: "900"
+    # OpenTofu gets this long after SIGTERM to release its state lock.
+    terminationGracePeriodSeconds: "120"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 1536Mi
+
+# --- Executor --------------------------------------------------------------------
+# One pod, one job at a time, for workspaces that are not ephemeral. The same
+# image is what the ephemeral Jobs run (the chart passes image:version to the
+# API). It is Terrakube's executor plus opa and an entrypoint, built from
+# images/terrakube-executor; bump it there, then the digest here.
+executor:
+  image: ghcr.io/jamesatintegratnio/gitops_homelab_2_0/terrakube-executor
+  version: "2.34.4-opa1.20.2@sha256:1ed5283616ddedad0743e8a70814bf771b3c08ccf930809cc5a981f92af8bdee"
+  initSecretImage: "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+  existingSecret: true
+  # Files in /etc/terrakube/secrets, read by the executor at start and then
+  # wiped (emptyDirSecret): OpenTofu cannot read these.
+  secrets:
+    - terrakube-generated
+    - terrakube-executor-external
+  # Real environment variables: OpenTofu inherits these (see top of file).
+  env:
+    - name: OP_CONNECT_HOST
+      value: https://connect.integratn.tech
+    - name: OP_CONNECT_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: terrakube-op-connect
+          key: OP_CONNECT_TOKEN
+  # OPA for the policy sets is in the image, where the executor looks before
+  # downloading it (images/terrakube-executor/README.md says why that matters).
+  podAnnotations:
+    # A new Connect token is only picked up by a new pod.
+    reloader.stakater.com/auto: "true"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 2Gi
+
+# The private module registry: not used.
+registry:
+  enabled: false
+
+ui:
+  image: docker.io/azbuilder/terrakube-ui
+  version: "2.34.4@sha256:ecf7f0c1c27b01c9cbb6a41b2fcc94caacfa920307c58c08e0a5806bb0b6bee4"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+# --- Routes ----------------------------------------------------------------------
+# Gateway API on nginx-gateway's https listener. useTls only makes the chart
+# write https:// into the URLs it hands out; TLS is the gateway's.
+ingress:
+  useTls: true
+  controller: gatewayapi
+  gatewayapi:
+    enabled: true
+    apiVersion: v1
+    gateways:
+      - name: nginx-gateway
+        namespace: nginx-gateway
+        sectionName: https
+  ui:
+    enabled: true
+    domain: terrakube.cluster.integratn.tech
+  api:
+    enabled: true
+    domain: terrakube-api.cluster.integratn.tech
+  registry:
+    enabled: false
+    domain: terrakube-registry.cluster.integratn.tech
+  dex:
+    enabled: true
+    path: /dex

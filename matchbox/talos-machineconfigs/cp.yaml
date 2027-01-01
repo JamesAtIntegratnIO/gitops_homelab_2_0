@@ -35,7 +35,15 @@ cluster:
     disabled: true
   etcd:
     extraArgs:
-      listen-metrics-urls: "https://0.0.0.0:2381"
+      # Loopback only, plain HTTP: metrics and /health, no keys, no writes, and
+      # unreachable from off the node. The etcd-metrics-proxy DaemonSet
+      # (kube-prometheus-stack-extras) is the only way in: kube-rbac-proxy on
+      # host network, HTTPS with a cert-manager certificate, and a Kubernetes
+      # token + RBAC check on every scrape. kubeadm's default is the same
+      # http://127.0.0.1:2381. It replaced https://0.0.0.0:2381 plus a copy of
+      # the etcd server key in a Secret, which any reader of that Secret could
+      # use as a full etcd client.
+      listen-metrics-urls: "http://127.0.0.1:2381"
       # etcd defaults are 100 ms / 1000 ms, sized for disks that fsync in
       # single-digit ms. These nodes share one SATA SSD between the OS,
       # containerd and etcd: fsync p99 sits at ~55 ms on .101/.102 and

@@ -634,6 +634,11 @@ func handleConfigure(sdk *kratix.KratixSDK, config *VClusterConfig) error {
 	}
 	log.Printf("✓ Rendered: %s", "resources/coredns-configmap.yaml")
 
+	if err := u.WriteYAMLDocuments(sdk, "resources/status-reconciler-rbac.yaml", buildStatusReaderRBAC(config)); err != nil {
+		return fmt.Errorf("write status reconciler rbac: %w", err)
+	}
+	log.Printf("✓ Rendered: %s", "resources/status-reconciler-rbac.yaml")
+
 	// Per-vcluster network policies (NFS, extra egress)
 	netPolicies := buildNetworkPolicies(config)
 	if len(netPolicies) > 0 {
@@ -643,7 +648,7 @@ func handleConfigure(sdk *kratix.KratixSDK, config *VClusterConfig) error {
 		log.Printf("✓ Rendered: resources/network-policies.yaml (%d policies)", len(netPolicies))
 	}
 
-	directResources := 2 // namespace + coredns configmap
+	directResources := 3 // namespace + coredns configmap + status reconciler rbac
 	if etcdEnabled(config) {
 		directResources++
 	}
@@ -814,6 +819,12 @@ func handleDelete(sdk *kratix.KratixSDK, config *VClusterConfig) error {
 	}
 
 	for _, obj := range allResources {
+		deleteObj := u.DeleteFromResource(obj)
+		path := u.DeleteOutputPathForResource("resources", obj)
+		outputs[path] = deleteObj
+	}
+
+	for _, obj := range buildStatusReaderRBAC(config) {
 		deleteObj := u.DeleteFromResource(obj)
 		path := u.DeleteOutputPathForResource("resources", obj)
 		outputs[path] = deleteObj

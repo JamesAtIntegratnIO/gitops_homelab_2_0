@@ -1,13 +1,11 @@
-# Authentik Helm Chart Values (2026.8.x)
+# Authentik Helm Chart Values (2026.11.x)
 # Chart: https://github.com/goauthentik/helm
 # Docs: https://goauthentik.io/docs/
 
 global:
-  # Image ahead of the chart: chart 2026.8.6 (addons.yaml), image 2026.8.7,
-  # which carries the 2026-11-25 security fixes. Move this with every chart
-  # bump; drop it once a chart ships the patched appVersion.
-  image:
-    tag: "2026.8.7"
+  # No image pin: chart 2026.11.1 (addons.yaml) ships image 2026.11.1. If a
+  # security fix ever ships as an image before its chart, pin
+  # image.tag here and drop it with the next chart bump.
   # Environment variables for all components (server + worker)
   env:
     - name: AUTHENTIK_SECRET_KEY
@@ -48,6 +46,13 @@ global:
       value: "false"
     - name: AUTHENTIK_LOG_LEVEL
       value: "info"
+    # From 2026.11 authentik refuses to start without a Base URL (System >
+    # Settings). This is only a bootstrap value: authentik copies it into the
+    # setting when the setting is empty and never overwrites one already set.
+    # The LAN name, because that is where the embedded outpost and every
+    # LAN app send people; auth.integratn.tech is the Cloudflare name.
+    - name: AUTHENTIK_WEB__BASE_URL
+      value: "https://auth.cluster.integratn.tech"
     # Listen on IPv4, as before 2026.5. Chart 2026.5 stopped setting these and
     # authentik's own default became [::]; the cluster's pod network is
     # IPv4-only, so keep the old explicit addresses rather than rely on a
@@ -179,6 +184,20 @@ global:
           name: authentik-specmarshal-oidc
           key: client-secret
           optional: true
+    # Terrakube's Dex client (authentik-blueprints-terrakube). `optional: true`
+    # for Mealie's reason.
+    - name: TERRAKUBE_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: authentik-terrakube-oidc
+          key: client-id
+          optional: true
+    - name: TERRAKUBE_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: authentik-terrakube-oidc
+          key: client-secret
+          optional: true
     # Google OAuth credentials for social login source
     - name: GOOGLE_CLIENT_ID
       valueFrom:
@@ -239,6 +258,8 @@ blueprints:
     - authentik-blueprints-cloudflare-access
     # Specmarshal's OIDC sign-in provider and application
     - authentik-blueprints-specmarshal
+    # Terrakube's sign-in (its Dex is the OIDC client)
+    - authentik-blueprints-terrakube
   secrets: []
 
 # Server (API/Frontend) configuration
