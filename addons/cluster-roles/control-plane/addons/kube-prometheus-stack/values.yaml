@@ -343,13 +343,13 @@ kube-state-metrics:
 # 2026-11-08. The filesystem collector cannot answer it either: the chart's
 # default excludes /var/lib/kubelet, where every pod's NFS volume is mounted.
 #
-# Setting extraArgs REPLACES the chart's list, so the first two entries are the
-# chart defaults copied verbatim (kube-prometheus-stack 88.5.3); the third is the
-# addition. Re-check the first two when the chart is bumped.
+# Only the addition goes in extraArgs. Since chart 90 the node-exporter
+# subchart sets the filesystem mount-points-exclude and fs-types-exclude flags
+# itself, outside extraArgs; copying them here as well (as was needed up to
+# 88.5.3) makes node_exporter exit with "flag ... cannot be repeated", which
+# crash-looped the first pod of the 96.14.1 rollout on 2027-01-01.
 prometheus-node-exporter:
   extraArgs:
-    - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
-    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
     - --collector.mountstats
 
 # kube-proxy is replaced by Cilium eBPF — nothing to monitor
