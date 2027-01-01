@@ -1,10 +1,9 @@
 # LIVE patch -- the etcd metrics key from cp.yaml, for `talosctl patch mc`
 # against a running control-plane node. Like live-etcd-timing.yaml it takes
 # effect only after a reboot: Talos does not restart etcd for an extraArgs
-# change. Apply etcd-metrics-firewall.yaml FIRST (immediate), then this with
-# --mode no-reboot, then reboot one node at a time, leader last. Step 7 of
-# commands.md.
+# change. Apply with --mode no-reboot, then reboot one node at a time, leader
+# last. Step 7 of commands.md.
 cluster:
   etcd:
     extraArgs:
-      listen-metrics-urls: "http://0.0.0.0:2381"
+      listen-metrics-urls: "http://127.0.0.1:2381"
