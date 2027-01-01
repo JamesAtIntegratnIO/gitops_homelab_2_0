@@ -20,7 +20,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}/terrakube-executor
   # The executor and opa versions in images/terrakube-executor/Dockerfile.
-  VERSION_TAG: 2.34.3-opa1.20.2
+  VERSION_TAG: 2.34.4-opa1.20.2
 
 jobs:
   build:
