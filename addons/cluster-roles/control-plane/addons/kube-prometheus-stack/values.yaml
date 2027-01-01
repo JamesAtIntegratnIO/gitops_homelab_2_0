@@ -367,14 +367,21 @@ kubeEtcd:
   # with a copy of the etcd server key that a privileged Job wrote into a
   # Secret here. Prometheus reaches the node IPs through allow-kube-api
   # (kube-apiserver entity, all ports).
-  endpoints:
-  - 10.0.4.101
-  - 10.0.4.102
-  - 10.0.4.103
+  #
+  # Targets come from a selector, not `kubeEtcd.endpoints`: Argo CD excludes
+  # Endpoints/EndpointSlice from what it applies (argocd-cm
+  # resource.exclusions), so a chart-rendered Endpoints object never reaches
+  # the cluster (2027-01-01: no targets). The Service lives in kube-system and
+  # the proxy in monitoring, so it selects the kube-controller-manager static
+  # pods instead: host network, one per control-plane node, so each pod IP is
+  # the node IP and port 9379 on it is the proxy. Same trick the 2379 scrape
+  # used before.
   service:
     enabled: true
     port: 9379
     targetPort: 9379
+    selector:
+      k8s-app: kube-controller-manager
   serviceMonitor:
     enabled: true
     scheme: https
