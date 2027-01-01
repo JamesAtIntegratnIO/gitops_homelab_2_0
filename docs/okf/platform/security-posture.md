@@ -4,7 +4,7 @@ title: Security posture
 description: Defense-in-depth as actually deployed — Talos hardening, enforced Cilium/NetworkPolicies, Kyverno policies, Trivy scanning, VPA governance; identity and public access have their own pages.
 tags: [security, kyverno, cilium, network-policy, trivy, authentik]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-27T21:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2027-01-01T19:10:00Z }
 stale_after: 2027-02-20
 sources:
   - id: live-kyverno-1126
@@ -92,9 +92,16 @@ backup CronJob, a second supergateway), Kargo `host` stages with
 while the vcluster ran 10.20.15; host kube-prometheus-stack is on 88.x against
 96.x), and version constraints left behind by an upgrade (talosctl pinned to
 1.11 after the nodes went to 1.13). Check those three first when the counts
-climb. The exposed-secret reports are public test keys inside Mealie's yt-dlp
-and python-ldap packages and a snakeoil cert in timescaledb-ha, not secrets of
-ours.
+climb. The exposed-secret reports are public values, not secrets of ours: API
+tokens hard-coded in Mealie's yt-dlp site extractors, the test TLS keys in
+python-ldap's `slapdtest`, and a snakeoil cert in timescaledb-ha. Mealie's are
+skipped per workload with the `trivy-operator.aquasecurity.github.io/skip-files`
+annotation on its Deployment, which names exact files (22 on v3.33.0). Use the
+same annotation for any other image's known false positives, never a
+cluster-wide `trivy.skipFiles`/`skipDirs`, so a real secret elsewhere is still
+reported. The value is comma-separated with no spaces (Trivy keeps spaces as
+part of the path). A changed annotation takes effect at the next scan of that
+workload, within the 24h `scannerReportTTL`; it triggers no rescan.
 
 **Identity**: authentik SSO (OIDC and proxy auth for every UI, invite-only,
 MFA required, default-deny app bindings, LAN-only admin). Details in
