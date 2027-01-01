@@ -560,6 +560,22 @@ projects:
         updates:
           - file: addons/cluster-roles/control-plane/addons/host-exporters/unpoller.yaml
             keys: [spec.template.spec.containers.0.image]
+      etcd-metrics-proxy:
+        scope: monitoring
+        # kube-rbac-proxy in front of etcd's loopback metrics
+        # (kube-prometheus-stack-extras/etcd-metrics-proxy.yaml). Prometheus's
+        # etcd targets are the verification that matters; the app only shows
+        # the DaemonSet rolled out.
+        image:
+          repoURL: quay.io/brancz/kube-rbac-proxy
+          allowTags: ['^v\d+\.\d+\.\d+$']
+        autoMerge: patch
+        verify:
+          apps:
+            - kube-prometheus-stack-extras-the-cluster
+        updates:
+          - file: addons/cluster-roles/control-plane/addons/kube-prometheus-stack-extras/etcd-metrics-proxy.yaml
+            keys: [spec.template.spec.containers.0.image]
       cloudflared:
         scope: cloudflared
         # Docker Hub, polled anonymously -- held at the old cadence while the

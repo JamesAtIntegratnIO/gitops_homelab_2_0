@@ -357,23 +357,33 @@ kubeProxy:
   enabled: false
 kubeEtcd:
   enabled: true
-  # etcd's metrics listener, plain HTTP on 2381 (Talos cp.yaml, step 7 of
-  # matchbox/talos-machineconfigs/commands.md). It serves /metrics and /health
-  # only, so no client certificate is needed; until 2027 Prometheus scraped the
-  # client port 2379 with a copy of the etcd server key that a privileged Job
-  # wrote into a Secret here. The Talos firewall limits 2381 to the pod CIDR
-  # and the node IPs. Prometheus reaches the node IPs through allow-kube-api
-  # (kube-apiserver entity), as it did for 2379.
+  # etcd metrics through the etcd-metrics-proxy DaemonSet
+  # (kube-prometheus-stack-extras/etcd-metrics-proxy.yaml): kube-rbac-proxy on
+  # each control-plane node's host network, HTTPS on 9379, forwarding to etcd's
+  # loopback-only http://127.0.0.1:2381. Prometheus authenticates with its
+  # ServiceAccount token (the chart's default `authorization`, the
+  # <prometheus>-token Secret) and is authorized by its `get /metrics`
+  # ClusterRole rule; it holds no etcd certificate. Until 2027 it scraped 2379
+  # with a copy of the etcd server key that a privileged Job wrote into a
+  # Secret here. Prometheus reaches the node IPs through allow-kube-api
+  # (kube-apiserver entity, all ports).
+  endpoints:
+  - 10.0.4.101
+  - 10.0.4.102
+  - 10.0.4.103
   service:
     enabled: true
-    port: 2381
-    targetPort: 2381
-    selector:
-      k8s-app: kube-controller-manager
+    port: 9379
+    targetPort: 9379
   serviceMonitor:
     enabled: true
-    scheme: http
-    authorization: null
+    scheme: https
+    tlsConfig:
+      insecureSkipVerify: false
+      ca:
+        secret:
+          name: etcd-metrics-proxy-tls
+          key: ca.crt
     metricRelabelings:
     - action: labeldrop
       regex: pod

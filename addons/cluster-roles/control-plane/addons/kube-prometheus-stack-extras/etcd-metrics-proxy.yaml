@@ -1,0 +1,210 @@
+# etcd metrics for Prometheus without handing it any etcd credential.
+#
+# etcd serves /metrics on http://127.0.0.1:2381 only (Talos cp.yaml; step 7 of
+# matchbox/talos-machineconfigs/commands.md), so nothing off the node can reach
+# it. This DaemonSet runs kube-rbac-proxy on host network on each control-plane
+# node, re-serving that endpoint on <node-ip>:9379:
+#   - HTTPS, with a serving certificate from the cert-manager CA below (IP SANs
+#     for the three control-plane nodes). Prometheus verifies it with ca.crt.
+#   - Every request must carry a Kubernetes bearer token. The proxy checks it
+#     with a TokenReview and then asks a SubjectAccessReview whether that
+#     identity may `get` the non-resource URL /metrics. Prometheus's
+#     ServiceAccount already has exactly that in its chart ClusterRole.
+#   - --allow-paths: /metrics only; /health and anything else is a 404.
+#
+# It replaces the etcd-secret-writer Job, which copied the Talos etcd SERVER
+# key and CA into Secret monitoring/etcd-client-cert. etcd has no per-client
+# authorization, so that key was a full etcd client (every Kubernetes Secret)
+# for anyone who could read it. Why not a cert-manager CA for etcd itself: it
+# would keep its key in etcd (circular at bootstrap), and any certificate it
+# signed would still be a full etcd client.
+#
+# Host network is the point (it must reach the node's loopback), so Trivy
+# reports KSV-0009 for this DaemonSet by design. Nothing else is relaxed: no
+# privilege, no capabilities, read-only root, non-root.
+#
+# Kargo tracks the image (target etcd-metrics-proxy); the DaemonSet must stay
+# the first document of this file.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: etcd-metrics-proxy
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: etcd-metrics-proxy
+    app.kubernetes.io/part-of: kube-prometheus-stack-extras
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: etcd-metrics-proxy
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: etcd-metrics-proxy
+    spec:
+      serviceAccountName: etcd-metrics-proxy
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kube-rbac-proxy
+          image: quay.io/brancz/kube-rbac-proxy:v0.23.1@sha256:c280684dd23793fb2f287d1f4efc84b7800b3e01205d770b98694827bfe514cb
+          args:
+            - --secure-listen-address=$(NODE_IP):9379
+            - --upstream=http://127.0.0.1:2381/
+            - --allow-paths=/metrics
+            - --tls-cert-file=/etc/tls/tls.crt
+            - --tls-private-key-file=/etc/tls/tls.key
+            - --tls-min-version=VersionTLS13
+          env:
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          ports:
+            - name: https-metrics
+              containerPort: 9379
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 9379
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 9379
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 5m
+              memory: 24Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: etcd-metrics-proxy-tls
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: etcd-metrics-proxy
+  namespace: monitoring
+---
+# What kube-rbac-proxy needs to check a caller: TokenReview (who is this) and
+# SubjectAccessReview (may they GET /metrics). Nothing else, no reads.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: etcd-metrics-proxy
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: etcd-metrics-proxy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: etcd-metrics-proxy
+subjects:
+  - kind: ServiceAccount
+    name: etcd-metrics-proxy
+    namespace: monitoring
+---
+# A small private CA just for this endpoint: self-signed root -> CA issuer ->
+# serving certificate. cert-manager renews the serving certificate and the
+# proxy reloads it from the mounted Secret (checked every minute).
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: etcd-metrics-proxy-selfsigned
+  namespace: monitoring
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: etcd-metrics-proxy-ca
+  namespace: monitoring
+spec:
+  isCA: true
+  commonName: etcd-metrics-proxy-ca
+  secretName: etcd-metrics-proxy-ca
+  duration: 87600h   # 10 years
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: Issuer
+    name: etcd-metrics-proxy-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: etcd-metrics-proxy-ca
+  namespace: monitoring
+spec:
+  ca:
+    secretName: etcd-metrics-proxy-ca
+---
+# IP SANs because Prometheus scrapes the node IPs (kubeEtcd.endpoints in the
+# kube-prometheus-stack values). A new control-plane node needs its IP here
+# and there.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: etcd-metrics-proxy-tls
+  namespace: monitoring
+spec:
+  secretName: etcd-metrics-proxy-tls
+  commonName: etcd-metrics-proxy
+  duration: 2160h    # 90 days
+  renewBefore: 720h
+  ipAddresses:
+    - 10.0.4.101
+    - 10.0.4.102
+    - 10.0.4.103
+  usages:
+    - server auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: etcd-metrics-proxy-ca
