@@ -30,6 +30,45 @@ metadata:
     # (envFrom, read once, at start) or, once the OIDC change is merged, the
     # OIDC Secret. Naming a Secret that does not exist yet is harmless.
     secret.reloader.stakater.com/reload: "mealie-db,mealie-oidc"
+    # Trivy reports 46 "exposed secrets" in this image, none of them Mealie's or
+    # ours. yt-dlp (recipe import from video) ships public API tokens for the
+    # sites it reads: 21 JWTs and one AWS-style key id in 10 extractor modules,
+    # counted once in the .py and again in its compiled .pyc. The other two
+    # are the test TLS keys python-ldap ships in its `slapdtest` helper.
+    #
+    # trivy-operator reads this annotation (via the ReplicaSet, which copies
+    # Deployment annotations) and passes it as TRIVY_SKIP_FILES to this
+    # workload's scan Job only. The list names exact files, so a new secret
+    # anywhere else in the image, or a new yt-dlp extractor with a token, is
+    # still reported. None of these files is a package manifest, so the
+    # vulnerability scan is unchanged. Paths are for v3.33.0 (Python 3.14);
+    # if a Mealie bump moves them the findings come back, which is the point.
+    # Trivy splits the value on commas and keeps spaces, so it must stay one
+    # string with no spaces: each `\` below joins the next line with nothing
+    # in between. Checked 2027-01-01: Trivy 0.77.0 on this digest, 46 -> 0.
+    trivy-operator.aquasecurity.github.io/skip-files: "\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/adultswim.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/adultswim.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/aenetworks.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/aenetworks.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/blackboardcollaborate.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/blackboardcollaborate.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/cloudflarestream.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/cloudflarestream.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/espn.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/espn.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/go.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/go.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/nbc.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/nbc.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/shahid.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/shahid.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/tbs.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/tbs.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/vice.py,\
+      /opt/mealie/lib/python3.14/site-packages/yt_dlp/extractor/__pycache__/vice.cpython-314.pyc,\
+      /opt/mealie/lib/python3.14/site-packages/slapdtest/certs/client.key,\
+      /opt/mealie/lib/python3.14/site-packages/slapdtest/certs/server.key"
 spec:
   replicas: 1
   revisionHistoryLimit: 3
