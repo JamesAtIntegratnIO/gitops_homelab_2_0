@@ -357,34 +357,33 @@ kubeProxy:
   enabled: false
 kubeEtcd:
   enabled: true
+  # etcd metrics through the etcd-metrics-proxy DaemonSet
+  # (kube-prometheus-stack-extras/etcd-metrics-proxy.yaml): kube-rbac-proxy on
+  # each control-plane node's host network, HTTPS on 9379, forwarding to etcd's
+  # loopback-only http://127.0.0.1:2381. Prometheus authenticates with its
+  # ServiceAccount token (the chart's default `authorization`, the
+  # <prometheus>-token Secret) and is authorized by its `get /metrics`
+  # ClusterRole rule; it holds no etcd certificate. Until 2027 it scraped 2379
+  # with a copy of the etcd server key that a privileged Job wrote into a
+  # Secret here. Prometheus reaches the node IPs through allow-kube-api
+  # (kube-apiserver entity, all ports).
+  endpoints:
+  - 10.0.4.101
+  - 10.0.4.102
+  - 10.0.4.103
   service:
     enabled: true
-    port: 2379
-    targetPort: 2379
-    selector:
-      k8s-app: kube-controller-manager
+    port: 9379
+    targetPort: 9379
   serviceMonitor:
     enabled: true
     scheme: https
-    # Chart 90+ rejects the old caFile/certFile/keyFile (paths on the
-    # Prometheus filesystem); the operator now reads the Secret itself, so
-    # prometheusSpec.secrets no longer mounts it. No bearer token to etcd:
-    # it authenticates the client certificate.
-    authorization: null
     tlsConfig:
-      serverName: localhost
       insecureSkipVerify: false
       ca:
         secret:
-          name: etcd-client-cert
+          name: etcd-metrics-proxy-tls
           key: ca.crt
-      cert:
-        secret:
-          name: etcd-client-cert
-          key: server.crt
-      keySecret:
-        name: etcd-client-cert
-        key: server.key
     metricRelabelings:
     - action: labeldrop
       regex: pod
