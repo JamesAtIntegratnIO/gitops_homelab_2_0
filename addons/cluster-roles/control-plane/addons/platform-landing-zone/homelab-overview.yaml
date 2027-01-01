@@ -1375,7 +1375,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+              "expr": "1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter\", mode=\"idle\"}[5m]))",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -1449,7 +1449,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)",
+              "expr": "1 - sum(node_memory_MemAvailable_bytes{job=\"node-exporter\"}) / sum(node_memory_MemTotal_bytes{job=\"node-exporter\"})",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -2016,7 +2016,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2098,7 +2098,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2180,7 +2180,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"}[5m]))) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"}[5m]))) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2245,7 +2245,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(max by (instance) (rate(node_disk_io_time_seconds_total{device!~\"dm-.*|loop.*|sr.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(max by (instance) (rate(node_disk_io_time_seconds_total{device!~\"dm-.*|loop.*|sr.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2327,7 +2327,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/var\"} / node_filesystem_size_bytes{mountpoint=\"/var\"}) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/var\"} / node_filesystem_size_bytes{mountpoint=\"/var\"}) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}} /var",
               "refId": "A"
             }
@@ -2409,7 +2409,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(sum by (instance) (rate(node_network_receive_bytes_total{device!~\"lo|veth.*|lxc.*|cilium.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(sum by (instance) (rate(node_network_receive_bytes_total{device!~\"lo|veth.*|lxc.*|cilium.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}} rx",
               "refId": "A"
             },
@@ -2418,7 +2418,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "-(sum by (instance) (rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|lxc.*|cilium.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "-(sum by (instance) (rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|lxc.*|cilium.*\"}[5m]))) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}} tx",
               "refId": "B"
             }
@@ -2483,7 +2483,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(max by (instance) (node_hwmon_temp_celsius)) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(max by (instance) (node_hwmon_temp_celsius)) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2564,7 +2564,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(node_load5 / on (instance) count by (instance) (node_cpu_seconds_total{mode=\"idle\"})) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(node_load5{job=\"node-exporter\"} / on (instance) count by (instance) (node_cpu_seconds_total{job=\"node-exporter\", mode=\"idle\"})) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "{{nodename}}",
               "refId": "A"
             }
@@ -2645,7 +2645,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "(time() - node_boot_time_seconds) * on (instance) group_left (nodename) node_uname_info",
+              "expr": "(time() - node_boot_time_seconds) * on (instance) group_left (nodename) node_uname_info{job=\"node-exporter\"}",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -4756,7 +4756,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum by (instance) (rate(node_nfs_requests_total[5m]))",
+              "expr": "sum by (instance) (rate(node_nfs_requests_total{job=\"node-exporter\"}[5m]))",
               "legendFormat": "{{instance}}",
               "refId": "A"
             }
@@ -4821,7 +4821,7 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum by (instance) (rate(node_nfs_rpc_retransmissions_total[5m]))",
+              "expr": "sum by (instance) (rate(node_nfs_rpc_retransmissions_total{job=\"node-exporter\"}[5m]))",
               "legendFormat": "{{instance}}",
               "refId": "A"
             }

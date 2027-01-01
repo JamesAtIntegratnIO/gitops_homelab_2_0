@@ -33,8 +33,15 @@ LOKI = {"type": "loki", "uid": "${lokids}"}
 # synthetic nodes and its view of the same pods are not counted twice.
 H = 'cluster=""'
 
-# node-exporter labels nodes by IP:9100; join this to show Talos node names.
-NODE = " * on (instance) group_left (nodename) node_uname_info"
+# Cluster nodes only. node-exporter labels nodes by IP:9100; the join adds the
+# Talos node name. The job filter matters: the pushed host metrics (nix_dots_2
+# host-metrics, job="host-node") all scrape 127.0.0.1:9100, so without it five
+# hosts share one `instance` and every join below fails with "many-to-many
+# matching not allowed" -- which blanked the whole Nodes row from 2026-10-16
+# (the second pushing host) until 2027-01-01. Those hosts have their own
+# panels keyed on `host`.
+NJ = 'job="node-exporter"'
+NODE = f" * on (instance) group_left (nodename) node_uname_info{{{NJ}}}"
 
 GREEN, YELLOW, ORANGE, RED, BLUE = "green", "#EAB839", "orange", "red", "blue"
 
@@ -237,9 +244,9 @@ REQ = (f'sum(kube_pod_container_resource_requests{{{H}, resource="%s"}} * on (na
        f'(max by (namespace, pod) (kube_pod_status_phase{{{H}, phase=~"Running|Pending"}}) == 1))')
 ALLOC = f'sum(kube_node_status_allocatable{{{H}, resource="%s"}})'
 panels += place([
-    stat("CPU used", f'1 - avg(rate(node_cpu_seconds_total{{mode="idle"}}[5m]))',
+    stat("CPU used", f'1 - avg(rate(node_cpu_seconds_total{{{NJ}, mode="idle"}}[5m]))',
          "Actual CPU busy across all three nodes (12 cores).", steps(GREEN, (0.7, YELLOW), (0.85, RED)), unit="percentunit", decimals=0),
-    stat("Memory used", "1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes)",
+    stat("Memory used", f"1 - sum(node_memory_MemAvailable_bytes{{{NJ}}}) / sum(node_memory_MemTotal_bytes{{{NJ}}})",
          "Actual memory in use across all three nodes (96 GiB).", steps(GREEN, (0.75, YELLOW), (0.9, RED)), unit="percentunit", decimals=0),
     stat("CPU requested", f'{REQ % "cpu"} / {ALLOC % "cpu"}',
          "Sum of CPU requests over allocatable. Above 67% the cluster can no longer reschedule everything if one of three nodes dies — the N+1 check from docs/game-day.md, and what KubeCPUOvercommit watches.",
@@ -296,7 +303,7 @@ panels += place([
 panels += place([
     ts("Temperature by node", [target("(max by (instance) (node_hwmon_temp_celsius))" + NODE, "{{nodename}}")],
        "Hottest hardware sensor per node.", unit="celsius", w=8, th=steps(GREEN, (80, RED))),
-    ts("Load per core", [target('(node_load5 / on (instance) count by (instance) (node_cpu_seconds_total{mode="idle"}))' + NODE, "{{nodename}}")],
+    ts("Load per core", [target(f'(node_load5{{{NJ}}} / on (instance) count by (instance) (node_cpu_seconds_total{{{NJ}, mode="idle"}}))' + NODE, "{{nodename}}")],
        "5-minute load average divided by core count. Above 1 means runnable work is waiting (often on I/O here).",
        unit="short", w=8, th=steps(GREEN, (1, RED))),
     table("Node uptime", "(time() - node_boot_time_seconds)" + NODE,
@@ -415,10 +422,10 @@ panels += place([
 # ── Storage and backups ────────────────────────────────────────────────────
 panels.append(row("Storage (Tower NFS) and backups"))
 panels += place([
-    ts("NFS requests by node", [target('sum by (instance) (rate(node_nfs_requests_total[5m]))', "{{instance}}")],
+    ts("NFS requests by node", [target(f'sum by (instance) (rate(node_nfs_requests_total{{{NJ}}}[5m]))', "{{instance}}")],
        "NFS client operations against Tower (10.0.0.12). A node dropping to zero while its pods still mount NFS is the stale-mount pattern after a Tower restart.",
        unit="reqps", w=8),
-    ts("NFS retransmissions", [target('sum by (instance) (rate(node_nfs_rpc_retransmissions_total[5m]))', "{{instance}}")],
+    ts("NFS retransmissions", [target(f'sum by (instance) (rate(node_nfs_rpc_retransmissions_total{{{NJ}}}[5m]))', "{{instance}}")],
        "RPC retransmits — Tower slow or unreachable. NFSMountErrors alerts on this.", unit="reqps", w=8, th=steps(GREEN, (0.01, RED))),
     table("PVC usage",
           'max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)',
