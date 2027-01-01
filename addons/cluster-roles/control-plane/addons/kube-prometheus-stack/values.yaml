@@ -208,8 +208,6 @@ prometheus:
     enableFeatures:
     - exemplar-storage
     retention: 15d
-    secrets:
-    - etcd-client-cert
     # Tuned probes: kube-apiserver-burnrate.rules can spike to 5s+ evaluation,
     # causing the default 3s liveness timeout to fail. See k/k#134080.
     containers:
@@ -272,7 +270,6 @@ kubeControllerManager:
   serviceMonitor:
     enabled: true
     https: true
-    insecureSkipVerify: true
 kubeScheduler:
   enabled: true
   endpoints:
@@ -286,7 +283,6 @@ kubeScheduler:
   serviceMonitor:
     enabled: true
     https: true
-    insecureSkipVerify: true
 # kube-state-metrics: set resource requests/limits and tune probes to prevent
 # transient 503 liveness failures caused by short CPU starvation on busy nodes.
 kube-state-metrics:
@@ -370,15 +366,33 @@ kubeEtcd:
   serviceMonitor:
     enabled: true
     scheme: https
-    insecureSkipVerify: false
-    serverName: localhost
-    caFile: /etc/prometheus/secrets/etcd-client-cert/ca.crt
-    certFile: /etc/prometheus/secrets/etcd-client-cert/server.crt
-    keyFile: /etc/prometheus/secrets/etcd-client-cert/server.key
+    # Chart 90+ rejects the old caFile/certFile/keyFile (paths on the
+    # Prometheus filesystem); the operator now reads the Secret itself, so
+    # prometheusSpec.secrets no longer mounts it. No bearer token to etcd:
+    # it authenticates the client certificate.
+    authorization: null
+    tlsConfig:
+      serverName: localhost
+      insecureSkipVerify: false
+      ca:
+        secret:
+          name: etcd-client-cert
+          key: ca.crt
+      cert:
+        secret:
+          name: etcd-client-cert
+          key: server.crt
+      keySecret:
+        name: etcd-client-cert
+        key: server.key
     metricRelabelings:
     - action: labeldrop
       regex: pod
 grafana:
+  # The grafana chart 15 adds a `helm test` Pod (hook: test). Argo CD does not
+  # run Helm tests, so it would only be an extra object to drift.
+  testFramework:
+    enabled: false
   defaultDashboardsEnabled: true
   defaultDashboardsTimezone: browser
   sidecar:
@@ -455,9 +469,6 @@ grafana:
     allowPrivilegeEscalation: false
     capabilities:
       drop: [ALL]
-  extraEmptyDirMounts:
-    - name: tmp
-      mountPath: /tmp
   initChownData:
     enabled: false
   podSecurityContext:
