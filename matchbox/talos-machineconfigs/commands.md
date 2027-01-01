@@ -10,6 +10,7 @@ talosctl gen config the-cluster https://10.0.4.100 \
   --config-patch @all.yaml \
   --config-patch @watchdog.yaml \
   --config-patch-control-plane @cp.yaml \
+  --config-patch-control-plane @etcd-metrics-firewall.yaml \
   --config-patch-worker @work.yaml
 ```
 
@@ -144,6 +145,36 @@ talosctl -n <ip> processes | grep etcd
 #    against ~55 ms on .101/.102. etcd has no leader priority, so this does
 #    not stick across elections; re-run it when the leader is elsewhere.
 talosctl -n <current-leader> etcd forfeit-leadership   # repeat until 10.0.4.103 leads
+
+# 7. etcd metrics on plain HTTP, firewalled (prepared 2027-01-01, NOT applied).
+#    Goal: Prometheus scrapes http://<cp>:2381/metrics with no certificate, so
+#    the etcd-secret-writer Job (kube-prometheus-stack-extras), which copies
+#    the etcd SERVER key into Secret monitoring/etcd-client-cert, can go.
+#    Nothing scrapes 2381 today (Prometheus uses 2379 with that key), so this
+#    step cannot interrupt etcd monitoring. Order across the repo:
+#      a. kube-prometheus-stack 96 (PR 1205) may land before or after; it
+#         keeps scraping 2379 with the key either way.
+#      b. This step, all three control-plane nodes.
+#      c. Only then the monitoring PR that moves the scrape to 2381/http and
+#         deletes the Job. Merging it before (b) finishes drops etcd targets.
+#    Firewall first: it is immediate, and it must be in place before the
+#    port turns into plain HTTP.
+talosctl -n 10.0.4.101,10.0.4.102,10.0.4.103 patch mc --mode no-reboot --patch-file etcd-metrics-firewall.yaml
+talosctl -n 10.0.4.101,10.0.4.102,10.0.4.103 get networkruleconfigs     # etcd-metrics on all three
+talosctl -n 10.0.4.101,10.0.4.102,10.0.4.103 patch mc --mode no-reboot --patch-file live-etcd-metrics.yaml
+talosctl -n 10.0.4.101,10.0.4.102,10.0.4.103 etcd status                # note the leader
+talosctl -n <follower-1> reboot                                          # as step 6: wait Ready + 3 healthy members
+talosctl -n <follower-2> reboot
+talosctl -n <leader> reboot
+#    Verify, per node:
+talosctl -n <ip> processes | grep etcd | grep -o 'listen-metrics-urls=[^ ]*'   # http://0.0.0.0:2381
+#    From a pod (Prometheus is distroless, no curl/wget): a throwaway curl pod
+#    in monitoring, which reaches the node IPs through allow-kube-api.
+kubectl --context admin@the-cluster -n monitoring run etcd-metrics-check --rm -i --restart=Never \
+  --image=docker.io/curlimages/curl:8.24.0 -- curl -s -m 5 http://10.0.4.101:2381/metrics | head -3
+curl -m 5 http://10.0.4.101:2381/metrics                                 # from a LAN laptop: must time out
+#    Rollback: re-apply cp.yaml's old value (https://0.0.0.0:2381) the same
+#    way; the firewall rule can stay.
 ```
 
 `cluster.apiServer.extraArgs` restarts the kube-apiserver static pod on that
@@ -166,6 +197,8 @@ kubectl -n kube-system get pods -l component=kube-apiserver -o wide
 | `live-coredns-disabled.yaml` | `cluster.coreDNS.disabled` | Hands CoreDNS to ArgoCD. `cluster.coreDNS` accepts only `disabled` and `image` — `talosctl validate` rejects `corefile`/`Corefile`/`extraConfig` as unknown keys — so a Corefile that needs a custom line has to be owned from git. Paired with the `coredns-workload` addon; apply it **second**. Applied 2026-08-30. |
 | `live-talos-api-access-hermes.yaml` | `kubernetesTalosAPIAccess` + `os:reader`, namespace `hermes` | Read-only Talos API for Hermes Agent (dmesg, services, disks, etcd status, `read` of /sys). Control plane only; appends to the existing list. Step 2b. |
 | `live-etcd-timing.yaml` | `cluster.etcd.extraArgs` heartbeat-interval 250, election-timeout 2500 | Fewer leader elections on a shared SATA disk: a leader stalled on fsync for up to ~2.5 s keeps its term. Real failover takes ~2.5 s instead of ~1 s. Also in `cp.yaml` for rebuilt nodes. |
+| `etcd-metrics-firewall.yaml` | `NetworkRuleConfig` for TCP 2381 | Limits etcd's plain-HTTP metrics port to the pod CIDR and the node IPs; the rest of the LAN is dropped. Control plane only. Step 7. |
+| `live-etcd-metrics.yaml` | `cluster.etcd.extraArgs` listen-metrics-urls `http://0.0.0.0:2381` | Prometheus scrapes etcd without a certificate, so the etcd server key no longer has to be copied into a Secret. Needs a reboot. Also in `cp.yaml`. Step 7. |
 | `watchdog.yaml` | `WatchdogTimerConfig` | Talos reboots itself on a kernel panic already. The watchdog covers the case where nothing panics — a hung kernel or a hardware fault — by resetting the machine after 2 minutes without a heartbeat. |
 
 ## Still open at the Talos layer

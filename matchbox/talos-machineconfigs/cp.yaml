@@ -35,7 +35,11 @@ cluster:
     disabled: true
   etcd:
     extraArgs:
-      listen-metrics-urls: "https://0.0.0.0:2381"
+      # Plain HTTP, metrics and /health only (no keys, no writes). Prometheus
+      # scrapes this port without a client certificate, so no copy of the etcd
+      # server key has to live in a Secret. The port is narrowed to the pod
+      # network and the nodes by etcd-metrics-firewall.yaml.
+      listen-metrics-urls: "http://0.0.0.0:2381"
       # etcd defaults are 100 ms / 1000 ms, sized for disks that fsync in
       # single-digit ms. These nodes share one SATA SSD between the OS,
       # containerd and etcd: fsync p99 sits at ~55 ms on .101/.102 and

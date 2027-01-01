@@ -1,0 +1,41 @@
+# Talos ingress firewall rule for etcd's metrics port (control plane only).
+#
+# A separate machine-config document (kind: NetworkRuleConfig), so it goes in
+# with its own --config-patch-control-plane, like watchdog.yaml.
+#
+# WHY: cp.yaml serves etcd metrics on plain HTTP at 0.0.0.0:2381 so Prometheus
+# needs no etcd certificate. Unfiltered, anyone who can route to a
+# control-plane node could read it: every host on the home LAN (the Internal
+# zone is flat, see the network security notes) and every pod, because each
+# namespace's allow-kube-api CiliumNetworkPolicy admits the kube-apiserver
+# entity, which includes these node IPs on every port. What leaks is low value
+# (etcd version, member IDs, DB size, request and fsync latencies; no keys or
+# values, no write path), but there is no reason for the LAN to see it.
+#
+# The default ingress action stays `accept` (no NetworkDefaultActionConfig),
+# so this touches nothing but 2381. In accept mode Talos turns a rule into a
+# drop for every source not listed.
+#
+# ALLOWED SOURCES, and why both kinds are needed: Cilium runs in vxlan tunnel
+# mode with masquerading on, so a pod reaching a node IP can arrive with its
+# pod address or with its node's address depending on the path. Pod CIDR
+# 10.244.0.0/16 (one /24 per node) plus the six node IPs covers both; the
+# nodes themselves also need it for local probes. Loopback is always allowed.
+# A new node means a new /32 here.
+#
+# Takes effect as soon as it is applied, no reboot (unlike the etcd flag).
+apiVersion: v1alpha1
+kind: NetworkRuleConfig
+name: etcd-metrics
+portSelector:
+  ports:
+    - 2381
+  protocol: tcp
+ingress:
+  - subnet: 10.244.0.0/16
+  - subnet: 10.0.4.101/32
+  - subnet: 10.0.4.102/32
+  - subnet: 10.0.4.103/32
+  - subnet: 10.0.4.104/32
+  - subnet: 10.0.4.105/32
+  - subnet: 10.0.4.106/32
