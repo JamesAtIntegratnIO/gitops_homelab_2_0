@@ -6,7 +6,7 @@
 # versions in addons/cluster-roles/control-plane/addons/terrakube/values.yaml,
 # and keep OPA_VERSION equal to the executor's default OPA version (1.20.2 in
 # 2.34.x), or the executor ignores this binary and downloads its own.
-ARG EXECUTOR=docker.io/azbuilder/executor:2.34.3@sha256:815bade5764fad24a293157516ad87f5fb611d129020b6facfdca42c75be82ff
+ARG EXECUTOR=docker.io/azbuilder/executor:2.34.4@sha256:d4d170029a7ed5022b60290208a85b7f25b0ff1f8ff974015f161622e7cff651
 ARG OPA=docker.io/openpolicyagent/opa:1.20.2-static-debug@sha256:b4894f98af98c55d5a08a1534c247a4384b08a03f269451dcfc080b0614d3779
 
 FROM ${OPA} AS opa
