@@ -1,0 +1,19 @@
+# Mealie's recipe images and backups. Its own file so the Deployment can be
+# the first document of deployment.yaml, which Kargo's yaml-update needs.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mealie-data
+  namespace: mealie
+  labels:
+    app.kubernetes.io/name: mealie
+  annotations:
+    # Recipe images are only here. Pruning the app must not delete them.
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: config-nfs-client
+  resources:
+    requests:
+      storage: 5Gi

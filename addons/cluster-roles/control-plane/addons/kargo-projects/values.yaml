@@ -277,6 +277,10 @@ projects:
         updates:
           - file: addons/cluster-roles/control-plane/addons/cq/cq-server.yaml
             keys: [spec.template.spec.containers.0.image]
+          # The backup CronJob runs the same image; without this it stayed on
+          # v0.12.4 while the server moved on.
+          - file: addons/cluster-roles/control-plane/addons/cq/cq-backup.yaml
+            keys: [spec.jobTemplate.spec.template.spec.containers.0.image]
 
       # ── our own images (images/, built by GitHub Actions) ────────────
       kubectl:
@@ -424,11 +428,13 @@ projects:
       # ── backups ───────────────────────────────────────────────────────
       talosctl:
         scope: images
-        # talosctl must not run ahead of Talos on the nodes (v1.11.5 today),
-        # so the constraint pins the minor; move it with the Talos upgrade.
+        # talosctl must not run ahead of Talos on the nodes (v1.13.12 since
+        # the Dec 2026 upgrade), so the constraint pins the minor; move it
+        # with the next Talos upgrade. It was left on 1.11 after the nodes
+        # went to 1.13, which held the backup job on an old Go/gRPC.
         image:
           repoURL: ghcr.io/siderolabs/talosctl
-          constraint: ">=1.11.0 <1.12.0"
+          constraint: ">=1.13.0 <1.14.0"
           allowTags: ['^v\d+\.\d+\.\d+$']
         verify:
           apps:
@@ -478,6 +484,23 @@ projects:
           - file: addons/clusters/the-cluster/addons/authentik/authentik-redis.yaml
             keys: [spec.template.spec.containers.0.image]
       # ── umami + cloudflared: raw manifests, digest-pinned ───────────
+      mealie:
+        scope: mealie
+        # Added 2027-01-01: Mealie had no target and sat on v3.30.0 through
+        # two security releases (v3.31.0, v3.33.0) with 11 critical CVEs in
+        # Trivy. `patch`: every start runs Alembic migrations against the
+        # datacron database, and a minor's migrations are one-way, so a human
+        # reads minors.
+        image:
+          repoURL: ghcr.io/mealie-recipes/mealie
+          allowTags: ['^v\d+\.\d+\.\d+$']
+        autoMerge: patch
+        verify:
+          apps:
+            - mealie-the-cluster
+        updates:
+          - file: addons/cluster-roles/control-plane/addons/mealie/deployment.yaml
+            keys: [spec.template.spec.containers.0.image]
       umami:
         scope: umami
         # v3 tags are unprefixed and Postgres-only; the `postgresql-v2.*`
