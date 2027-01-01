@@ -157,11 +157,11 @@ talosctl -n <current-leader> etcd forfeit-leadership   # repeat until 10.0.4.103
 #    step cannot interrupt etcd monitoring. Order across the repo:
 #      a. kube-prometheus-stack 96 (PR 1205) may land before or after; it
 #         keeps scraping 2379 with the key either way.
-#      b. The monitoring PR (1207) may be merged before this step: its proxy
+#      b. The monitoring PR (1214) may be merged before this step: its proxy
 #         pods come up and report 502 upstream until 2381 answers on loopback,
 #         and Prometheus switches to them at the same moment, so etcd
 #         targets show DOWN from merge until (c) finishes. To avoid any gap,
-#         do (c) first and merge 1207 after.
+#         do (c) first and merge 1214 after.
 #      c. This step, all three control-plane nodes.
 #      d. Delete the orphaned Secret monitoring/etcd-client-cert by hand.
 talosctl -n 10.0.4.101,10.0.4.102,10.0.4.103 patch mc --mode no-reboot --patch-file live-etcd-metrics.yaml
