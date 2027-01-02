@@ -733,6 +733,13 @@ says why only those two: `10.0.4.101` and `10.0.4.102` report
 `bootedWithUKI: true`, `10.0.4.103` does not. Expect it on any `patch mc`
 against those two.
 
+**It was not cosmetic (found 2027-01-01).** The ignored argument is
+`reboot=k`, so .101 and .102 ran without it, and .101 hung on a soft reboot
+three times (2026-12-18, twice on 2027-01-01), each needing a power-button
+cycle. .103 boots GRUB, had it, and reboots cleanly. The argument now comes from
+the Image Factory schematic `de7ea682…`. Which nodes are on it, and the upgrade
+that moves one there, are in `matchbox/talos-machineconfigs/upgrades.md`.
+
 **What the handover did not do, despite the runbook saying it would.**
 `commands.md` claimed taking CoreDNS over "re-enables `cluster.local` caching,
 which the Talos default Corefile disables". It does not: the Corefile was

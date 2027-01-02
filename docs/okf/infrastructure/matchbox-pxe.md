@@ -4,7 +4,7 @@ title: Matchbox PXE provisioning
 description: How bare-metal nodes network-boot into Talos via iPXE and Matchbox, and which MACs map to which nodes.
 tags: [matchbox, pxe, ipxe, talos, bare-metal]
 status: stable
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-01T21:30:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2027-01-01T19:20:00Z }
 stale_after: 2027-04-29
 sources:
   - id: matchbox-dir
@@ -14,7 +14,7 @@ sources:
     resource: ../../bootstrap.md
     title: Bootstrap & Bare-Metal Talos guide
   - id: factory-schematic
-    resource: https://factory.talos.dev/schematics/c9078f9419961640c712a8bf2bb9174933dfcf1da383fd8ea2b7dc21493f8bac
+    resource: https://factory.talos.dev/schematics/de7ea682a0acfef16f76a58988f3ae43d2f04d07eecdfcfb0ba03f78212d361a
     title: Image Factory definition of the running schematic, read 2026-10-29
   - id: live-extensions
     resource: talosctl get extensions on 10.0.4.101-103, 2026-10-29
@@ -125,9 +125,11 @@ needs no edit; no install has exercised that selector yet. .102 still has `model
 # Assets and sync
 
 - Talos kernel/initramfs come from the **Talos Image Factory** with a pinned
-  schematic hash, `c9078f94…`, whose only customisation is
-  `siderolabs/iscsi-tools` — confirmed against the factory's definition and the
-  extensions loaded on all three nodes on 2026-10-29.[^factory-schematic][^live-extensions]
+  schematic hash, `de7ea682…` since 2027-01-01: `siderolabs/iscsi-tools` plus
+  the kernel argument `reboot=k`, which the UKI-booted control-plane nodes only
+  honour from the image (see matchbox/talos-machineconfigs/upgrades.md). The
+  previous schematic, `c9078f94…`, carried iscsi-tools alone — confirmed against
+  the factory's definition and the nodes on 2026-10-29.[^factory-schematic][^live-extensions]
   It does **not** carry AMD GPU firmware or microcode, as this page used to say;
   the AMD patches in `matchbox/README.md` describe an earlier build. Upgrades must
   use the matching `factory.talos.dev/metal-installer/<schematic>:<ver>` image or
