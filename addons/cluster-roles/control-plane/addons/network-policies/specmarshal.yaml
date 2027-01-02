@@ -48,9 +48,17 @@ metadata:
   name: allow-kube-api
   namespace: specmarshal
 spec:
+  # The orchestrator, and the chart's secret-init hook Job (chart
+  # 0.31.0-multi-cluster and later), which creates the Secrets the chart
+  # generates before each install or upgrade. Without this the hook times out
+  # on the API and the sync waits on it forever.
   endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: specmarshal
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - specmarshal
+          - specmarshal-secret-init
   egress:
     - toEntities:
         - kube-apiserver
