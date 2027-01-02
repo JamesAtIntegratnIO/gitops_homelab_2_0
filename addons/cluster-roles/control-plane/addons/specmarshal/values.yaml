@@ -11,9 +11,60 @@ image:
   # externalsecret.yaml beside this file. No container ever holds it.
   pullSecret: specmarshal-registry
 
-# No projects are declared here. `serve` stands with none, and a project is
-# registered on the surface and kept in the store.
-projects: ""
+# Hub mode (chart 0.13.0-multi-cluster and later; this runs 0.31.0-multi-cluster.1): this release holds the
+# store, the surface and the projects, and hands every step to a runner on
+# another cluster. It holds no model credential of its own. Runners call it on
+# 4202, which the pod ends TLS on itself (a runner is known by its client
+# certificate), so nothing in front of that port may end TLS: hub-service.yaml
+# beside this file is a LoadBalancer straight to it, not a gateway route.
+mode: hub
+
+hub:
+  # The names runners call the hub by (SPECMARSHAL_HUB_HOSTS). The port's own
+  # certificate names them; external-dns points this one at the LoadBalancer.
+  hosts:
+    - hub.cluster.integratn.tech
+  # holocron, the Mac, joins as a runner with `specmarshal runner token
+  # holocron` printed here. Three slots, its WIDTH before the move.
+  runners:
+    - name: holocron
+      slots: 3
+      labels:
+        site: holocron
+  # Every project's steps go to holocron.
+  placements:
+    - name: everything
+      default: true
+      runnerSelector:
+        matchLabels:
+          site: holocron
+
+# The projects, copied from holocron's own values
+# (~/.local/share/specmarshal-k3s/values.yaml) so the hub serves the same five.
+projects:
+  - name: specmarshal
+    repository: https://github.com/IntegratnIO/specmarshal
+    context:
+      # licensed-chart is a private Pro repo: read with the service's GitHub
+      # access since rc.101 (core #1820).
+      - name: licensed-chart
+      - name: pi-docs
+        phases: [plan, implement, review, spec-review]
+      # Design mocks; specs name one on their Design line (2026-12-19).
+      - name: designs
+        phases: [review]
+  - name: specmarshal-pro
+    repository: https://github.com/IntegratnIO/specmarshal-pro
+    context:
+      - name: pi-docs
+  - name: specmarshal-registry
+    repository: https://github.com/IntegratnIO/specmarshal-registry
+    context:
+      - name: specmarshal-docs
+  - name: testing-backend
+    repository: https://github.com/IntegratnIO/testing-backend
+  - name: testing-frontend
+    repository: https://github.com/IntegratnIO/testing-frontend
 
 # The orchestrator's environment, from externalsecret.yaml: the Postgres store
 # and the model provider's settings. Everything Specmarshal reads from a
@@ -93,3 +144,8 @@ podSecurityContext:
 # drains the run in flight instead of cutting it off. A rollout therefore waits
 # for work in progress; that is deliberate.
 terminationGracePeriodSeconds: 11100
+
+# What each iteration's Job is held to: holocron's own setting, above the
+# chart's 10Gi default.
+iterations:
+  ephemeralStorageLimit: 20Gi

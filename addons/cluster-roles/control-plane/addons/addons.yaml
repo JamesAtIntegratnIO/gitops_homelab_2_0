@@ -1140,7 +1140,10 @@ specmarshal:
   # left at their defaults, and the image moved to
   # registry.integratn.io/integratn/specmarshal, which the same pull secret
   # covers.
-  defaultVersion: 0.2.0-rc.52
+  # 0.31.0-multi-cluster.1 -- hub mode (`mode: hub` in values.yaml): this
+  # cluster holds the store and the surface, and runners such as holocron
+  # connect in on hub.cluster.integratn.tech:4202 and do the iterations.
+  defaultVersion: 0.31.0-multi-cluster.1
   additionalResources:
     type: manifest
     path: addons/cluster-roles/control-plane/addons/specmarshal

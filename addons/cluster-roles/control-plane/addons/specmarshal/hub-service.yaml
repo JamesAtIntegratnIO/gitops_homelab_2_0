@@ -1,0 +1,36 @@
+# The hub's runner port (`mode: hub` in values.yaml), for runners on other
+# machines: holocron first. The pod ends TLS on 4202 itself and knows a runner
+# by its client certificate, so this is a plain TCP LoadBalancer straight to the
+# pod, never a route through the gateway, which would end TLS in front of it.
+#
+# MetalLB gives it an address from the LAN pool; external-dns (the `service`
+# source, the-cluster/addons/external-dns/values.yaml) publishes
+# hub.cluster.integratn.tech for it, the name in hub.hosts that the port's
+# certificate carries.
+#
+# externalTrafficPolicy Cluster, as vcluster-media's LoadBalancer: any node
+# answers, so the orchestrator landing on a Pi does not strand the address
+# (a Local LB whose only pod is on a Pi is unreachable). The price is that a
+# connection arrives from a node's address, not the runner's, which
+# allow-hub-ingress in network-policies/specmarshal.yaml allows for (10.0.0.0/8).
+#
+# The selector is the chart's for the orchestrator pod (specmarshal.selector),
+# the same as its own ClusterIP Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: specmarshal-hub
+  namespace: specmarshal
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: hub.cluster.integratn.tech
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: specmarshal
+    app.kubernetes.io/instance: specmarshal
+  ports:
+    - name: hub
+      protocol: TCP
+      port: 4202
+      targetPort: 4202

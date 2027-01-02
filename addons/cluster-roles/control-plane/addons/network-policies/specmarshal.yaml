@@ -185,6 +185,34 @@ spec:
         - protocol: TCP
           port: 4201
 ---
+# The hub's runner port (`mode: hub` in specmarshal/values.yaml), from the LAN,
+# through the specmarshal-hub LoadBalancer (specmarshal/hub-service.yaml).
+# Runners such as holocron are on the lab network. That Service's
+# externalTrafficPolicy is Cluster, so a connection can arrive from a node's
+# own address (10.0.4.x) rather than the runner's; both are in these ranges.
+# The port itself refuses any caller without a runner certificate or a join
+# token, so this rule only decides who may knock.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-hub-ingress
+  namespace: specmarshal
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: specmarshal
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 192.168.0.0/16
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 4202
+---
 # ── the iterations ───────────────────────────────────────────────────────
 # The internet and nothing else: the package registries a project's
 # `make verify` installs from (npm, the Go proxy, PyPI). Port 80 as well as 443
