@@ -11,7 +11,7 @@ image:
   # externalsecret.yaml beside this file. No container ever holds it.
   pullSecret: specmarshal-registry
 
-# Hub mode (chart 0.13.0-multi-cluster and later): this release holds the
+# Hub mode (chart 0.13.0-multi-cluster and later; this runs 0.31.0-multi-cluster.1): this release holds the
 # store, the surface and the projects, and hands every step to a runner on
 # another cluster. It holds no model credential of its own. Runners call it on
 # 4202, which the pod ends TLS on itself (a runner is known by its client
