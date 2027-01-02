@@ -186,10 +186,17 @@ deployment:
           f=/config/config/config.yaml
           mkdir -p /config/config
           [ -s "$f" ] || echo '{}' > "$f"
+          # Every new series and movie gets language profile 1 ("English").
+          # The profile itself lives in Bazarr's DB (table_languages_profiles),
+          # not in config.yaml; Bazarr ignores a default id that doesn't exist.
           yq -i '
             .general.use_sonarr = true |
             .general.use_radarr = true |
             .general.enabled_providers = ((.general.enabled_providers // []) + ["opensubtitlescom"] | unique) |
+            .general.serie_default_enabled = true |
+            .general.serie_default_profile = 1 |
+            .general.movie_default_enabled = true |
+            .general.movie_default_profile = 1 |
             .sonarr.ip = "sonarr" |
             .sonarr.port = 8989 |
             .sonarr.base_url = "/" |

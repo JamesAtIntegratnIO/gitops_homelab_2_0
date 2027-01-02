@@ -51,6 +51,12 @@ fixes in #585 (init `/tmp`) and #595 (AniDB egress).
   - the API keys from `homepage-secret` (`HOMEPAGE_VAR_SONARR_KEY`,
     `HOMEPAGE_VAR_RADARR_KEY`)
   - `opensubtitlescom` in `enabled_providers`
+  - `serie_default_enabled`/`movie_default_enabled` true with profile 1, so
+    every new series and movie gets the English profile. Until 2026-12-31
+    both were false (UI-owned), which left 256 of 278 series and all 2,837
+    movies with no profile, and Bazarr never searched them. Those were
+    assigned profile 1 through the API on 2026-12-31 (`POST /api/series`
+    with `seriesid`+`profileid`, `POST /api/movies` with `radarrid`+`profileid`).
   
   An optional Secret `bazarr-opensubtitles` (username/password) would override
   the stored login. No ExternalSecret creates it, because no OpenSubtitles item
@@ -58,8 +64,6 @@ fixes in #585 (init `/tmp`) and #595 (AniDB egress).
   1Password is in James's Private vault.
 - **UI-owned:**
   - language profile `English` (id 1: en, not forced, HI off)
-  - `serie_default_enabled` and `movie_default_enabled` set to **false**, so
-    new items get no profile until one is assigned
   - providers: `opensubtitlescom` only. `animetosho` was removed because the
     stored AniDB client name is invalid ("Client is disabled or does not
     exists"), and that error aborts every anime search before any provider runs.
