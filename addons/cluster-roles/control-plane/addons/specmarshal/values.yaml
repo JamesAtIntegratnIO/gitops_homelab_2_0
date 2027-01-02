@@ -41,6 +41,56 @@ hub:
 
 # The projects, copied from holocron's own values
 # (~/.local/share/specmarshal-k3s/values.yaml) so the hub serves the same five.
+# The context sources the projects below name, as holocron declared them (as
+# ContextSource resources made by hand there). A project that names one not
+# declared here is not held.
+contextSources:
+  - name: bosun-docs
+    readAs: reference
+    git:
+      repository: https://github.com/IntegratnIO/bosun
+      ref: "main"
+      paths:
+        - README.md
+        - CONTEXT.md
+        - docs/
+  - name: designs
+    description: "Design mocks (HTML + PNG) specs name on their Design line"
+    readAs: copyable
+    git:
+      repository: https://github.com/IntegratnIO/specmarshal-designs
+      ref: "main"
+      paths:
+        - README.md
+        - specmarshal/
+  - name: licensed-chart
+    readAs: reference
+    git:
+      repository: https://github.com/IntegratnIO/specmarshal-pro
+      ref: "main"
+      paths:
+        - deploy/chart/specmarshal/values.yaml
+        - deploy/chart/specmarshal/README.md
+  - name: pi-docs
+    readAs: reference
+    git:
+      repository: https://github.com/earendil-works/pi
+      ref: "v1.8.0"
+      paths:
+        - packages/coding-agent/README.md
+        - packages/coding-agent/docs/
+        - packages/tui/README.md
+  - name: specmarshal-docs
+    readAs: reference
+    git:
+      repository: https://github.com/IntegratnIO/specmarshal
+      ref: "main"
+      paths:
+        - README.md
+        - PRODUCT.md
+        - CONTEXT.md
+        - docs/guide/
+
 projects:
   - name: specmarshal
     repository: https://github.com/IntegratnIO/specmarshal
