@@ -10,6 +10,13 @@ image:
   # SPECMARSHAL_KUBERNETES_PULL_SECRET). It is the license key, from
   # externalsecret.yaml beside this file. No container ever holds it.
   pullSecret: specmarshal-registry
+  # The internal build of 0.31.0-multi-cluster.1, as holocron ran the internal
+  # build: it registers the claude agent that SPECMARSHAL_AGENT names. The chart's
+  # default, the licensed build, registers only pi, and the hub refuses to start
+  # any spec ("no agent called \"claude\" is registered"). Pinned by digest; bump
+  # it with defaultVersion in addons.yaml.
+  repository: registry.integratn.io/integratn/specmarshal-internal
+  digest: sha256:0108e3bc07bbc057566e0356bb709ef35bd6be6d5ff68dd42bf9d5089468f681
 
 # Hub mode (chart 0.13.0-multi-cluster and later; this runs 0.31.0-multi-cluster.1): this release holds the
 # store, the surface and the projects, and hands every step to a runner on
